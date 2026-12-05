@@ -10,6 +10,10 @@ import bindAll from 'lodash.bindall';
 import bowser from 'bowser';
 import React from 'react';
 
+import WindowManager from '../../addons/window-system/window-manager.js';
+
+const esc = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+
 import { updateCallbacks } from '../../lib/shortcuts/event-router.js';
 
 import VM from 'scratch-vm';
@@ -445,6 +449,8 @@ class MenuBar extends React.Component {
             'handleDeleteWorkspaceBookmark',
             'handleEditWorkspaceBookmark',
             'handleToggleWorkspaceBookmarkCategoryCollapsed',
+            'handleReorderBookmark',
+            'handleTogglePin',
             'handleExportWorkspaceBookmarks',
             'handleImportWorkspaceBookmarks',
             'handleClearAllWorkspaceBookmarks',
@@ -627,6 +633,52 @@ class MenuBar extends React.Component {
                 onOk: () => resolve(true),
                 onCancel: () => resolve(false)
             });
+        });
+    }
+
+    showBookmarkForm(title, nameDefault, categoryDefault, existingCategories) {
+        const intl = this.props.intl;
+        return new Promise(resolve => {
+            let win = WindowManager.createWindow({
+                id: 'bookmark-form',
+                title: title,
+                width: 360,
+                height: 240,
+                minWidth: 280,
+                minHeight: 200,
+                className: 'bm-form-window',
+                minimizable: false,
+                maximizable: false,
+                closable: true,
+                resizable: false,
+                onClose: () => { resolve(null); }
+            });
+            win.show().bringToFront();
+            const content = document.createElement('div');
+            content.className = 'bm-form-content';
+            content.innerHTML =
+                '<div class="bm-form-field">' +
+                '<label class="bm-form-label">' + esc(intl.formatMessage({defaultMessage: 'Bookmark name:', id: 'tw.workspaceBookmarks.namePrompt'})) + '</label>' +
+                '<input class="bm-form-input" id="bm-form-name" type="text" value="' + esc(nameDefault) + '" />' +
+                '</div>' +
+                '<div class="bm-form-field">' +
+                '<label class="bm-form-label">' + esc(intl.formatMessage({defaultMessage: 'Category (existing: {categories})', id: 'tw.workspaceBookmarks.categoryPrompt'}, {categories: existingCategories})) + '</label>' +
+                '<input class="bm-form-input" id="bm-form-category" type="text" value="' + esc(categoryDefault) + '" />' +
+                '</div>' +
+                '<div class="bm-form-buttons">' +
+                '<button class="bm-form-btn bm-form-cancel">' + esc(intl.formatMessage({defaultMessage: 'Cancel', id: 'common.cancel'})) + '</button>' +
+                '<button class="bm-form-btn bm-form-ok">' + esc(intl.formatMessage({defaultMessage: 'OK', id: 'common.ok'})) + '</button>' +
+                '</div>';
+            win.content.appendChild(content);
+            const nameInput = content.querySelector('#bm-form-name');
+            const catInput = content.querySelector('#bm-form-category');
+            setTimeout(() => { nameInput.focus(); nameInput.select(); }, 50);
+            const ok = () => { win.destroy(false); resolve({name: nameInput.value.trim(), category: catInput.value.trim()}); };
+            const cancel = () => { win.destroy(false); resolve(null); };
+            content.querySelector('.bm-form-ok').addEventListener('click', ok);
+            content.querySelector('.bm-form-cancel').addEventListener('click', cancel);
+            nameInput.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); ok(); } });
+            catInput.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); ok(); } });
         });
     }
 
@@ -1055,6 +1107,18 @@ class MenuBar extends React.Component {
         }
     }
 
+    _getTargetNames() {
+        const vm = this.props.vm;
+        if (!vm || !vm.runtime) return {};
+        const names = {};
+        for (const target of vm.runtime.targets) {
+            if (target && target.id && target.name) {
+                names[target.id] = target.name;
+            }
+        }
+        return names;
+    }
+
     ensureScratchBlocks() {
         if (LazyScratchBlocks.isLoaded()) {
             return Promise.resolve(LazyScratchBlocks.get());
@@ -1130,56 +1194,35 @@ class MenuBar extends React.Component {
             const state = await this.getCurrentWorkspaceBookmarkState();
             if (!state) return;
 
-            const name = await this.showPrompt(
+            const formResult = await this.showBookmarkForm(
                 this.props.intl.formatMessage({
-                    defaultMessage: 'Bookmark Name',
-                    id: 'tw.workspaceBookmarks.nameTitle'
-                }),
-                this.props.intl.formatMessage({
-                    defaultMessage: 'Bookmark name:',
-                    description: 'Prompt title for bookmark name',
-                    id: 'tw.workspaceBookmarks.namePrompt'
+                    defaultMessage: 'Add Bookmark',
+                    id: 'tw.workspaceBookmarks.addTitle'
                 }),
                 this.props.intl.formatMessage({
                     defaultMessage: 'Bookmark {index}',
-                    description: 'Prompt default value for bookmark name',
+                    description: 'Default value for bookmark name',
                     id: 'tw.menuBar.bookmarkDefaultName'
-                }, { index: this.state.workspaceBookmarks.length + 1 })
+                }, { index: this.state.workspaceBookmarks.length + 1 }),
+                this.props.intl.formatMessage({
+                    defaultMessage: 'General',
+                    id: 'tw.menuBar.bookmarkDefaultCategory'
+                }),
+                this.state.workspaceBookmarksCategories.join(', ')
             );
-            if (name === null) return;
-
-            let category = this.props.intl.formatMessage({
+            if (!formResult) return;
+            const name = formResult.name || `Bookmark ${this.state.workspaceBookmarks.length + 1}`;
+            const category = formResult.category || this.props.intl.formatMessage({
                 defaultMessage: 'General',
                 id: 'tw.menuBar.bookmarkDefaultCategory'
             });
-            if (enableCategories) {
-                const categoryInput = await this.showPrompt(
-                    this.props.intl.formatMessage({
-                        defaultMessage: 'Bookmark Category',
-                        id: 'tw.workspaceBookmarks.categoryTitle'
-                    }),
-                    this.props.intl.formatMessage({
-                        defaultMessage: 'Category (existing: {categories})',
-                        description: 'Prompt for bookmark category',
-                        id: 'tw.workspaceBookmarks.categoryPrompt'
-                    }),
-                    this.props.intl.formatMessage({
-                        defaultMessage: 'General',
-                        id: 'tw.menuBar.bookmarkDefaultCategory'
-                    })
-                );
-                if (categoryInput === null) return;
-                category = categoryInput.trim() || this.props.intl.formatMessage({
-                    defaultMessage: 'General',
-                    id: 'tw.menuBar.bookmarkDefaultCategory'
-                });
-            }
 
             const bookmark = {
                 name: (name.trim() || `Bookmark ${this.state.workspaceBookmarks.length + 1}`),
                 category,
                 state,
-                timestamp: Date.now()
+                timestamp: Date.now(),
+                pinned: false
             };
 
             this.setState(prev => {
@@ -1219,9 +1262,23 @@ class MenuBar extends React.Component {
         });
     }
 
-    async handleEditWorkspaceBookmark(index) {
+    async handleEditWorkspaceBookmark(index, presetName) {
         const enableCategories = true;
         if (index < 0 || index >= this.state.workspaceBookmarks.length) return;
+
+        /* Inline edit: if presetName is provided, just update the name directly */
+        if (presetName !== undefined) {
+            const trimmed = presetName.trim();
+            if (!trimmed) return;
+            this.setState(prev => {
+                const next = [...prev.workspaceBookmarks];
+                next[index] = {...next[index], name: trimmed};
+                return { workspaceBookmarks: next };
+            }, () => {
+                this.saveWorkspaceBookmarksToProject();
+            });
+            return;
+        }
 
         this.isEditingWorkspaceBookmark = true;
         this.setState({isEditingWorkspaceBookmark: true});
@@ -1232,47 +1289,24 @@ class MenuBar extends React.Component {
         try {
             const bookmark = this.state.workspaceBookmarks[index];
 
-            const newName = await this.showPrompt(
+            const formResult = await this.showBookmarkForm(
                 this.props.intl.formatMessage({
-                    defaultMessage: 'Bookmark Name',
-                    id: 'tw.workspaceBookmarks.nameTitle'
+                    defaultMessage: 'Edit Bookmark',
+                    id: 'tw.workspaceBookmarks.editTitle'
                 }),
-                this.props.intl.formatMessage({
-                    defaultMessage: 'Bookmark name:',
-                    description: 'Prompt title for bookmark name',
-                    id: 'tw.workspaceBookmarks.namePrompt'
+                bookmark.name,
+                bookmark.category || this.props.intl.formatMessage({
+                    defaultMessage: 'General',
+                    id: 'tw.menuBar.bookmarkDefaultCategory'
                 }),
-                bookmark.name
+                this.state.workspaceBookmarksCategories.join(', ')
             );
-            if (newName === null || newName.trim() === '') {
-                return;
-            }
-
-            let newCategory = bookmark.category || this.props.intl.formatMessage({
+            if (!formResult || !formResult.name.trim()) return;
+            const newName = formResult.name.trim();
+            const newCategory = formResult.category || this.props.intl.formatMessage({
                 defaultMessage: 'General',
                 id: 'tw.menuBar.bookmarkDefaultCategory'
             });
-            if (enableCategories) {
-                const categoryList = this.state.workspaceBookmarksCategories.join(', ');
-                const categoryInput = await this.showPrompt(
-                    this.props.intl.formatMessage({
-                        defaultMessage: 'Bookmark Category',
-                        id: 'tw.workspaceBookmarks.categoryTitle'
-                    }),
-                    this.props.intl.formatMessage({
-                        defaultMessage: 'Category (existing: {categories})',
-                        description: 'Prompt for bookmark category',
-                        id: 'tw.workspaceBookmarks.categoryPrompt'
-                    }, { categories: categoryList }),
-                    newCategory
-                );
-                if (categoryInput !== null) {
-                    newCategory = categoryInput.trim() || this.props.intl.formatMessage({
-                        defaultMessage: 'General',
-                        id: 'tw.menuBar.bookmarkDefaultCategory'
-                    });;
-                }
-            }
 
             this.setState(prev => {
                 const next = [...prev.workspaceBookmarks];
@@ -1309,6 +1343,30 @@ class MenuBar extends React.Component {
                 set.add(category);
             }
             return { workspaceBookmarksCollapsedCategories: [...set] };
+        }, () => {
+            this.saveWorkspaceBookmarksToProject();
+        });
+    }
+
+    handleReorderBookmark(fromIndex, toIndex) {
+        if (fromIndex < 0 || toIndex < 0 || fromIndex === toIndex) return;
+        if (fromIndex >= this.state.workspaceBookmarks.length || toIndex >= this.state.workspaceBookmarks.length) return;
+        this.setState(prev => {
+            const next = [...prev.workspaceBookmarks];
+            const [moved] = next.splice(fromIndex, 1);
+            next.splice(toIndex, 0, moved);
+            return { workspaceBookmarks: next };
+        }, () => {
+            this.saveWorkspaceBookmarksToProject();
+        });
+    }
+
+    handleTogglePin(index) {
+        if (index < 0 || index >= this.state.workspaceBookmarks.length) return;
+        this.setState(prev => {
+            const next = [...prev.workspaceBookmarks];
+            next[index] = {...next[index], pinned: !next[index].pinned};
+            return { workspaceBookmarks: next };
         }, () => {
             this.saveWorkspaceBookmarksToProject();
         });
@@ -2606,11 +2664,15 @@ class MenuBar extends React.Component {
                                         enableCategories
                                         showSearch
                                         intl={this.props.intl}
+                                        targetNames={this._getTargetNames()}
+                                        currentTargetId={this.props.vm?.editingTarget?.id || null}
                                         onAddBookmark={this.handleAddWorkspaceBookmark}
                                         onSwitchToBookmark={this.handleSwitchWorkspaceBookmark}
                                         onEditBookmark={this.handleEditWorkspaceBookmark}
                                         onDeleteBookmark={this.handleDeleteWorkspaceBookmark}
                                         onToggleCategoryCollapsed={this.handleToggleWorkspaceBookmarkCategoryCollapsed}
+                                        onReorderBookmark={this.handleReorderBookmark}
+                                        onTogglePin={this.handleTogglePin}
                                         onExport={this.handleExportWorkspaceBookmarks}
                                         onImport={this.handleImportWorkspaceBookmarks}
                                         onClearAll={this.handleClearAllWorkspaceBookmarks}
