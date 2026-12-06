@@ -41,7 +41,7 @@ const STRIP_DEFAULT_HEIGHT = STRIP_MIN_HEIGHT;
 const MIN_WORKSPACE_HEIGHT = 240;
 const ALERT_DURATION = 3000;
 const CHANGE_REFRESH_DELAY = 100;
-// 「设置 → 开启窗口动画」会给 <html> 加/删 no-window-animation 类，
+// 「设置 → 编辑器内动画」会给 <html> 加/删 no-window-animation 类，
 // 背包展开/收起动画跟随这个开关（见 src/components/gui/gui.jsx）。
 const BACKPACK_ANIMATION_DURATION = 300;
 const BACKPACK_ANIMATION_EASING = 'cubic-bezier(0.22, 1, 0.36, 1)';

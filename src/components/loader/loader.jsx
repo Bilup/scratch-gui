@@ -286,7 +286,8 @@ class LoaderComponent extends React.Component {
         return (
             <div
                 className={classNames(styles.background, {
-                    [styles.fullscreen]: this.props.isFullScreen
+                    [styles.fullscreen]: this.props.isFullScreen,
+                    [styles.leaving]: this.props.leaving
                 })}
             >
                 <div className={styles.container}>
@@ -386,6 +387,8 @@ LoaderComponent.propTypes = {
     isFetching: PropTypes.bool,
     isFullScreen: PropTypes.bool,
     isRemote: PropTypes.bool,
+    // Set by loader-overlay.jsx while the exit animation plays.
+    leaving: PropTypes.bool,
     messageId: PropTypes.string,
     vm: PropTypes.shape({
         on: PropTypes.func,
@@ -401,6 +404,7 @@ LoaderComponent.propTypes = {
 };
 LoaderComponent.defaultProps = {
     isFullScreen: false,
+    leaving: false,
     messageId: 'gui.loader.headline'
 };
 

@@ -24,7 +24,7 @@ const clipBounds = node => {
     return {top: 0, bottom: window.innerHeight};
 };
 
-// 动画开关与右键菜单/窗口同一套：gui.jsx 按设置里的「开启窗口动画」
+// 动画开关与右键菜单/窗口同一套：gui.jsx 按设置里的「编辑器内动画」
 // 给 <html> 增删 no-window-animation 类，实时读取即可跟随设置变化
 const animationsEnabled = () => !(
     typeof document !== 'undefined' &&
