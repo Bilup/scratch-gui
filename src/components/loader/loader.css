@@ -24,6 +24,75 @@
     z-index: $z-index-loader;
 }
 
+.container {
+    position: relative;
+}
+
+/*
+ * Entrance animation: as soon as the loading screen mounts its content rises
+ * into place while fading in (mirror image of the exit below). Runs purely off
+ * the mount, so no JS state is needed; the "编辑器内动画" setting is read from
+ * html.no-window-animation, which gui.jsx keeps in sync.
+ *
+ * The background itself is deliberately NOT faded: it has to be opaque from the
+ * very first frame, otherwise the editor underneath flashes through before the
+ * loading screen has covered it.
+ */
+:global(html:not(.no-window-animation)) .container {
+    animation: loader-rise-in 320ms cubic-bezier(0.33, 0, 0.2, 1);
+}
+
+@keyframes loader-rise-in {
+    from {
+        opacity: 0;
+        transform: translate(0, 24px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translate(0, 0);
+    }
+}
+
+/*
+ * Exit animation, applied by loader-overlay.jsx once the project has finished
+ * loading: the panel fades out while its content drifts upwards, revealing the
+ * editor underneath. Only applied when the "编辑器内动画" setting is on
+ * (the JS side checks html.no-window-animation before adding .leaving).
+ * Keep the duration in sync with EXIT_DURATION in loader-overlay.jsx.
+ *
+ * .background is spelled out in the selector so these rules outrank the
+ * entrance rule above (0,3,0) > (0,2,1) whichever order they appear in.
+ */
+.background.leaving {
+    pointer-events: none;
+    animation: loader-fade-out 340ms ease-in forwards;
+}
+
+.background.leaving .container {
+    animation: loader-rise-out 340ms cubic-bezier(0.33, 0, 0.2, 1) forwards;
+}
+
+@keyframes loader-fade-out {
+    from {
+        opacity: 1;
+    }
+
+    to {
+        opacity: 0;
+    }
+}
+
+@keyframes loader-rise-out {
+    from {
+        transform: translate(0, 0);
+    }
+
+    to {
+        transform: translate(0, -32px);
+    }
+}
+
 .block-animation {
     width: 125px;
     height: 150px;

@@ -231,6 +231,56 @@
     display: flex;
 }
 
+/*
+ * 代码 / 背景 / 声音 切换时的入场动画。
+ * 只在面板拿到 selected 类的那一刻播放；切走后类被移除，动画随之销毁，
+ * 因此再切回来会重新播放，不需要额外的 JS 状态。
+ * 开关跟随「编辑器内动画」（html.no-window-animation），关掉设置时这段等价于不存在。
+ */
+:global(html:not(.no-window-animation)) .tab-panel.is-selected {
+    animation: tab-panel-enter 200ms cubic-bezier(0.33, 0, 0.2, 1);
+}
+
+@keyframes tab-panel-enter {
+    from {
+        opacity: 0;
+        transform: translateY(8px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+/*
+ * 出场动画：旧面板切走的那一刻就不再是 selected，本来会被立刻 display: none。
+ * gui.jsx 在 onSelect 里先量好它的位置，用内联样式（position: absolute + top/left/
+ * width/height）把它钉在原地，这个类负责让它继续显示并播「淡出下移」；
+ * 200ms 后 JS 摘掉类，它才真正隐藏。
+ */
+.tab-panel.is-leaving {
+    display: flex;
+    z-index: 2;
+    pointer-events: none;
+}
+
+:global(html:not(.no-window-animation)) .tab-panel.is-leaving {
+    animation: tab-panel-leave 200ms ease-out forwards;
+}
+
+@keyframes tab-panel-leave {
+    from {
+        opacity: 1;
+        transform: translateY(0);
+    }
+
+    to {
+        opacity: 0;
+        transform: translateY(8px);
+    }
+}
+
 .blocks-wrapper {
     flex-grow: 1;
     position: relative;

@@ -460,13 +460,14 @@ const settingDefinitions = {
     },
     windowAnimation: {
         label: {
-            defaultMessage: 'Window Animation',
-            description: 'Enable window open/close animation',
+            defaultMessage: 'In-Editor Animations',
+            description: 'Enable animations inside the editor',
             id: 'mw.settingsModal.windowAnimation'
         },
         help: {
-            defaultMessage: 'Enables fade and scale animations when opening or closing windows.',
-            description: 'Window Animation setting help',
+            defaultMessage: 'Enables animations inside the editor, such as opening and closing windows, ' +
+                'menus, and the loading screen fading out when a project is ready.',
+            description: 'Editor Animation setting help',
             id: 'mw.settingsModal.windowAnimationHelp'
         }
     },

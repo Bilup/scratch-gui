@@ -3,7 +3,7 @@
 // 全站四套右键菜单的关闭方式各不相同，但退场流程统一为：
 //   1) 给菜单节点打上 data-bl-menu-closing 标记，CSS 开始播退场动画；
 //   2) 等 MENU_EXIT_MS 之后才真正移除节点 / 恢复 display:none。
-// 动画开关跟随「设置 → 开启窗口动画」（html.no-window-animation），
+// 动画开关跟随「设置 → 编辑器内动画」（html.no-window-animation），
 // 关掉动画时所有 helper 都退化成「立刻关闭」，行为与改动前一致。
 
 const MENU_CLOSING_ATTR = 'data-bl-menu-closing';

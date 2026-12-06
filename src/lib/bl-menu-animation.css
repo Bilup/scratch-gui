@@ -6,7 +6,7 @@
  *   3) sprite-folders 扩展 —— 角色文件夹
  *   4) mw-fractch-workspace —— 文件树（.fractch）
  *
- * 开关跟随「设置 → 开启窗口动画」（localStorage: mw:window-animation）。
+ * 开关跟随「设置 → 编辑器内动画」（localStorage: mw:window-animation）。
  * gui.jsx 会按该开关给 <html> 增删 no-window-animation 类，所以每条规则
  * 都带 html:not(.no-window-animation) 前缀：关掉动画时这段 CSS 等价于不存在。
  *

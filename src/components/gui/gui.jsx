@@ -17,6 +17,8 @@ import ExtensionLibrary from '../../containers/extension-library.jsx';
 import TargetPane from '../../containers/target-pane.jsx';
 import StageWrapper from '../../containers/stage-wrapper.jsx';
 import Loader from '../loader/loader.jsx';
+import LoaderOverlay from '../loader/loader-overlay.jsx';
+import isEditorAnimationEnabled from '../../lib/utils/editor-animations.js';
 import Box from '../box/box.jsx';
 import MenuBar from '../menu-bar/menu-bar.jsx';
 import CostumeLibrary from '../../containers/costume-library.jsx';
@@ -161,6 +163,10 @@ const getCachedBorderWidth = element => {
     return result;
 };
 
+// 代码 / 背景 / 声音 切换时旧面板的出场动画时长，必须与 gui.css 里
+// .tab-panel.is-leaving 的 animation 时长保持一致（多留一点余量再摘类）。
+const TAB_PANEL_EXIT_MS = 200;
+
 const GUIComponent = props => {
     const [fractchMode, setFractchMode] = useState(false);
     const [fractchExitRequested, setFractchExitRequested] = useState(false);
@@ -176,6 +182,47 @@ const GUIComponent = props => {
         setFractchExitRequested(false);
         setFractchMode(false);
     }, []);
+    // 切换 代码 / 背景 / 声音 时给旧面板补一个「淡出下移」的出场动画。
+    // react-tabs 在切换瞬间就把旧面板的 selected 类摘掉（display: none），
+    // 所以在 onSelect 里先按它当前的几何把它钉成绝对定位、脱离文档流，
+    // 这样它还能被看见 200ms；新面板同时走 gui.css 里的入场动画，两者叠着过渡。
+    const tabsDomRef = useRef(null);
+    // react-tabs 的 domRef 是当函数回调用的，不能直接塞 ref 对象。
+    const setTabsDomRef = useCallback(node => {
+        tabsDomRef.current = node;
+    }, []);
+    const tabPanelExitTimerRef = useRef(null);
+    const [leavingTabPanel, setLeavingTabPanel] = useState(null);
+    useEffect(() => () => clearTimeout(tabPanelExitTimerRef.current), []);
+    const handleTabSelect = useCallback((index, lastIndex) => {
+        if (index !== lastIndex && typeof lastIndex === 'number' &&
+            isEditorAnimationEnabled() && tabsDomRef.current) {
+            // 只取 Tabs 的直接子面板，避免误抓到面板内部的 tabpanel。
+            const panels = Array.prototype.filter.call(
+                tabsDomRef.current.children,
+                child => child.getAttribute('role') === 'tabpanel'
+            );
+            const leavingPanel = panels[lastIndex];
+            if (leavingPanel && leavingPanel.offsetWidth > 0) {
+                setLeavingTabPanel({
+                    index: lastIndex,
+                    style: {
+                        position: 'absolute',
+                        top: leavingPanel.offsetTop,
+                        left: leavingPanel.offsetLeft,
+                        width: leavingPanel.offsetWidth,
+                        height: leavingPanel.offsetHeight
+                    }
+                });
+                clearTimeout(tabPanelExitTimerRef.current);
+                tabPanelExitTimerRef.current = setTimeout(() => {
+                    tabPanelExitTimerRef.current = null;
+                    setLeavingTabPanel(null);
+                }, TAB_PANEL_EXIT_MS + 40);
+            }
+        }
+        props.onActivateTab(index);
+    }, [props.onActivateTab]);
     useEffect(() => {
         setFractchModeOpener(() => {
             props.onActivateTab(BLOCKS_TAB_INDEX);
@@ -881,7 +928,6 @@ const GUIComponent = props => {
         onToggleLoginOpen,
         onActivateCostumesTab,
         onActivateSoundsTab,
-        onActivateTab,
         onClickLogo,
         onExtensionButtonClick,
         onOpenCustomExtensionModal,
@@ -966,6 +1012,19 @@ const GUIComponent = props => {
         tabPanelSelected: classNames(tabStyles.reactTabsTabPanelSelected, styles.isSelected),
         tabSelected: classNames(tabStyles.reactTabsTabSelected, styles.isSelected)
     }), []);
+
+    // 给某个面板返回 className/style：正在播出场动画的那一个会拿到 .is-leaving
+    // 和一组把原位置钉死的内联几何。
+    const isTabPanelLeaving = useCallback(index => (
+        !!leavingTabPanel && leavingTabPanel.index === index
+    ), [leavingTabPanel]);
+    const getTabPanelProps = useCallback(index => {
+        const isLeaving = isTabPanelLeaving(index);
+        return {
+            className: classNames(tabClassNames.tabPanel, {[styles.isLeaving]: isLeaving}),
+            style: isLeaving ? leavingTabPanel.style : null
+        };
+    }, [isTabPanelLeaving, leavingTabPanel, tabClassNames]);
 
     const unconstrainedWidth = useMemo(() => (
         UNCONSTRAINED_NON_STAGE_WIDTH +
@@ -1158,15 +1217,13 @@ const GUIComponent = props => {
                                 />
                             </React.Suspense>
                         ) : null}
-                {loading ? (
-                    <Loader isFullScreen />
-                ) : null}
-                {isCreating ? (
-                    <Loader
-                        isFullScreen
-                        messageId="gui.loader.creating"
-                    />
-                ) : null}
+                {/* LoaderOverlay keeps the loading screen mounted long enough to
+                    play its fade-out (only when 编辑器内动画 is enabled). */}
+                <LoaderOverlay
+                    isFullScreen
+                    messageId={isCreating ? 'gui.loader.creating' : 'gui.loader.headline'}
+                    visible={loading || isCreating}
+                />
                 <CollabLoader />
                 {isBrowserSupported() ? null : (
                     <BrowserModal
@@ -1271,10 +1328,11 @@ const GUIComponent = props => {
                             <Tabs
                                 forceRenderTabPanel
                                 className={tabClassNames.tabs}
+                                domRef={setTabsDomRef}
                                 selectedIndex={activeTabIndex}
                                 selectedTabClassName={tabClassNames.tabSelected}
                                 selectedTabPanelClassName={tabClassNames.tabPanelSelected}
-                                onSelect={onActivateTab}
+                                onSelect={handleTabSelect}
                             >
                                 <TabList className={tabClassNames.tabList}>
                                     <Tab className={tabClassNames.tab}>
@@ -1319,7 +1377,7 @@ const GUIComponent = props => {
                                         <CollaborationTabIndicator tab={SOUNDS_TAB_INDEX} />
                                     </Tab>
                                 </TabList>
-                                <TabPanel className={tabClassNames.tabPanel}>
+                                <TabPanel {...getTabPanelProps(BLOCKS_TAB_INDEX)}>
                                     {fractchMode ? (
                                         <React.Suspense fallback={<Loader />}>
                                             <FractchWorkspace
@@ -1336,7 +1394,10 @@ const GUIComponent = props => {
                                                     key={`${blocksId}/${theme.getBlocksThemeId()}`}
                                                     canUseCloud={canUseCloud}
                                                     grow={1}
-                                                    isVisible={blocksTabVisible}
+                                                    // 出场动画期间保持 visible：workspace.setVisible(false)
+                                                    // 会直接把 Blockly 的 SVG 隐藏掉，旧面板会空着淡出。
+                                                    isVisible={blocksTabVisible ||
+                                                        isTabPanelLeaving(BLOCKS_TAB_INDEX)}
                                                     options={{
                                                         media: `${basePath}static/${theme.getBlocksMediaFolder()}/`
                                                     }}
@@ -1381,13 +1442,15 @@ const GUIComponent = props => {
                                         </React.Fragment>
                                     )}
                                 </TabPanel>
-                                <TabPanel className={tabClassNames.tabPanel}>
-                                    {costumesTabVisible ? <CostumeTab
-                                        vm={vm}
-                                    /> : null}
+                                <TabPanel {...getTabPanelProps(COSTUMES_TAB_INDEX)}>
+                                    {costumesTabVisible || isTabPanelLeaving(COSTUMES_TAB_INDEX) ?
+                                        <CostumeTab
+                                            vm={vm}
+                                        /> : null}
                                 </TabPanel>
-                                <TabPanel className={tabClassNames.tabPanel}>
-                                    {soundsTabVisible ? <SoundTab vm={vm} /> : null}
+                                <TabPanel {...getTabPanelProps(SOUNDS_TAB_INDEX)}>
+                                    {soundsTabVisible || isTabPanelLeaving(SOUNDS_TAB_INDEX) ?
+                                        <SoundTab vm={vm} /> : null}
                                 </TabPanel>
                             </Tabs>
                             {backpackVisible && !fractchMode ? (
