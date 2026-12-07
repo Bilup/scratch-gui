@@ -526,5 +526,7 @@
   "performance-profiler/@info-pp-usage": "点击工具菜单 → 性能剖析 启动，立即显示剖析进度，结束后在同一窗口展示热点积木、线程阻塞、内存趋势。",
   "performance-profiler/@settings-name-profileDuration": "剖析时长（秒）",
   "performance-profiler/@settings-name-sampleInterval": "采样间隔（毫秒）",
-  "performance-profiler/@settings-name-hotBlockLimit": "热点积木显示上限"
+  "performance-profiler/@settings-name-hotBlockLimit": "热点积木显示上限",
+  "sprite-multi-select/@description": "在角色列表中加入多选模式：勾选角色（出现绿色边框和勾选标记）后可批量删除、显示或隐藏；删除后一次撤销即可全部恢复。",
+  "sprite-multi-select/@name": "角色多选与批量操作"
 }

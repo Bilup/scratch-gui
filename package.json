@@ -11,7 +11,7 @@
   },
   "main": "./dist/scratch-gui.js",
   "scripts": {
-    "postinstall": "patch-package || echo 'skipping patch-package (not installed)'",
+    "postinstall": "patch-package || echo 'skipping patch-package (not installed)' && node scripts/normalize-node-modules-case.mjs",
     "build": "npm run prepublish && npm run clean && cross-env NODE_ENV=production webpack --colors --bail",
     "clean": "rimraf ./build && mkdirp build && rimraf ./dist && mkdirp dist",
     "setup": "npm install",

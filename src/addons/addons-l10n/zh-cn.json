@@ -19,6 +19,8 @@
   "find-bar/complex-broadcast": "(表达式)",
   "find-bar/event": "事件 {name}",
   "find-bar/find-placeholder": "查找(Ctrl+F)",
+  "sprite-multi-select/@name": "角色多选与批量操作",
+  "sprite-multi-select/@description": "在角色列表中加入多选模式：勾选角色（出现绿色边框和勾选标记）后可批量删除、显示或隐藏；删除后一次撤销即可全部恢复。",
   "sprite-multi-select/multi-select": "多选",
   "sprite-multi-select/selected-count": "已选 {count} 个",
   "sprite-multi-select/select-all": "全选",
