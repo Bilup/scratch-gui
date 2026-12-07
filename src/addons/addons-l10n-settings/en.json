@@ -526,5 +526,7 @@
   "performance-profiler/@info-pp-usage": "Click Tools → Performance Profiler to start. Progress is shown immediately, and the report opens in the same window when profiling finishes.",
   "performance-profiler/@settings-name-profileDuration": "Profile duration (seconds)",
   "performance-profiler/@settings-name-sampleInterval": "Sample interval (ms)",
-  "performance-profiler/@settings-name-hotBlockLimit": "Max hot blocks"
+  "performance-profiler/@settings-name-hotBlockLimit": "Max hot blocks",
+  "sprite-multi-select/@description": "Adds a multi-select mode to the sprite list: tick sprites (green border + check badge), then batch delete, show, or hide them. One undo restores everything deleted in one go.",
+  "sprite-multi-select/@name": "Sprite multi-select & batch operations"
 }

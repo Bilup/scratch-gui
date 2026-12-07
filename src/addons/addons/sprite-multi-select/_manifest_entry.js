@@ -5,7 +5,7 @@ const manifest = {
   "description": "Adds a multi-select mode to the sprite list: tick sprites (green border + check badge), then batch delete, show, or hide them. One undo restores everything deleted in one go.",
   "credits": [
     {
-      "name": "PineWarp",
+      "name": "PYC5635",
       "link": "https://github.com/PYC5635"
     }
   ],

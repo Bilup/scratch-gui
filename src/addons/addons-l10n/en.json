@@ -34,6 +34,8 @@
   "find-bar/complex-broadcast": "(expression)",
   "find-bar/event": "event {name}",
   "find-bar/find-placeholder": "Find (Ctrl+F)",
+  "sprite-multi-select/@name": "Sprite multi-select & batch operations",
+  "sprite-multi-select/@description": "Adds a multi-select mode to the sprite list: tick sprites (green border + check badge), then batch delete, show, or hide them. One undo restores everything deleted in one go.",
   "sprite-multi-select/multi-select": "Multi-select",
   "sprite-multi-select/selected-count": "{count} selected",
   "sprite-multi-select/select-all": "All",
