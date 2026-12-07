@@ -1447,6 +1447,51 @@ const TARGET_CSS = {
             background: var(--fg-hover) !important;
         }
 
+/* [V-F] 项目复杂度分析窗 —— 布局容器不该有玻璃底（2026-12-07 用户截图：「建议」区整块发黑）
+       根因不在这一条规则，而在**通用规则叠色**：
+         .panel 和 .recommendations 在源样式里**根本没有 background**（纯 flex 布局壳，
+         见 project-analysis.css 的 .panel / .recommendations），但它们恰好命中了上面两条
+         按类名子串泛化的规则：
+           .panel          → [class*="panel"]            → --fg-glass      (0.40)
+           .recommendations→ [class*="project-analysis_recommendation"]
+                                                        → --fg-glass-card (0.16)
+         于是同一窗口里，真正的卡片只有"内容区 tint + 一层 card"，
+         而「建议」区变成了"内容区 tint + glass + card + card"四层。
+         深色主题下实测累计不透明度：
+           .metric-tile 0.345 ／ .panel 0.532 ／ .recommendations 0.607 ／ .recommendation 0.670
+         所以顶部统计块还是暖色玻璃，下面「建议」已经是一块接近全黑的长条 ——
+         用户看到的"画框背景不一致"就是这个 0.345 vs 0.670。
+         修法：把这两层纯布局壳打回透明，只保留 .recommendation 自己那一层 card（0.16），
+         与 .metric-tile / .empty-state 完全对齐（都是 0.345）。
+       ⚠ 顺序敏感：本条必须写在 [V-C]（给 .recommendation 上 card 底）之后，
+         两者特异性同为 (0,2,0)，只靠书写顺序决定胜负；
+         [class*="project-analysis_recommendations"] 是复数，不会误伤单数 .recommendation。 */
+        :is([class*="modal-content"], .modal-window-content, .addon-window-content) [class*="project-analysis_panel"],
+        :is([class*="modal-content"], .modal-window-content, .addon-window-content) [class*="project-analysis_recommendations"] {
+            background-color: transparent !important;
+            background: transparent !important;
+        }
+        /* [V-F] 同一窗口里"漏网"的两处实色小件（同样的毛病，源样式用的是不透明 token）：
+         · .bars —— "积木分布"图表底板，源样式 $ui-modal-inset（深色 #1d1d1d）；
+           它不含 card/panel/tile 子串，所有泛化规则都没命中，于是成了玻璃窗里唯一一块实底。
+           与 .recommendation 同档，铺 card 玻璃。
+         · .score-ring::before —— 评分环中心的遮罩圆盘，源样式 $ui-modal-inset，
+           在玻璃卡片上就是"卡片正中间一个纯黑圆"。改成同一个 card 档，
+           两层叠加后只比卡片深一点点，读作内凹而不是色块。 */
+        :is([class*="modal-content"], .modal-window-content, .addon-window-content) [class*="project-analysis_bars"],
+        :is([class*="modal-content"], .modal-window-content, .addon-window-content) [class*="project-analysis_score-ring"]::before {
+            background-color: var(--fg-glass-card) !important;
+            background: var(--fg-glass-card) !important;
+        }
+        /* 脚本列表行的悬停 —— 源样式 .row:hover 铺 $ui-tertiary（深色 #2e2e2e 实色），
+           鼠标划过就是一条纯色横带。与 [V-E] 同思路，换反极性的 stateTint。
+           :not([class*="row-"]) 排掉 .row-icon / .row-main / .row-chevron ——
+           它们是行的子元素，:hover 会随父行一起命中，本来就不该整块变色。 */
+        :is([class*="modal-content"], .modal-window-content, .addon-window-content) [class*="project-analysis_row"]:not([class*="row-"]):hover {
+            background-color: var(--fg-hover) !important;
+            background: var(--fg-hover) !important;
+        }
+
 /* [X] 调试器窗口（src/components/tw-debugger）—— 此前**唯一一个零覆盖**的插件窗口。
        ⚠ 它和别的窗口不一样：CSS 是用 style-loader + css-loader 加载的（见 debugger.jsx
        的 import，前缀两个感叹号禁用其它 loader），**没有开 modules**，JSX 里也写的是
