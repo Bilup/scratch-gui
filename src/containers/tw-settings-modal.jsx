@@ -1,11 +1,11 @@
 import PropTypes from 'prop-types';
-import {getItem as getStorageItem, setItem as setStorageItem} from '../lib/utils/safe-storage.js';
+import {getItem as getStorageItem} from '../lib/utils/safe-storage.js';
 import React from 'react';
 import {defineMessages, injectIntl, intlShape} from 'react-intl';
 import bindAll from 'lodash.bindall';
 import {connect} from 'react-redux';
 import {closeSettingsModal} from '../reducers/modals';
-import {setCloud, setCloudHost, setWarpBreakerThreshold} from '../reducers/tw';
+import {setCloud, setCloudHost} from '../reducers/tw';
 import {setTheme} from '../reducers/theme';
 import SettingsModalComponent from '../components/tw-settings-modal/settings-modal.jsx';
 import {defaultStageSize, setCustomStageSize} from '../reducers/custom-stage-size';
@@ -22,7 +22,6 @@ import {getDisableCloudVariables, setDisableCloudVariables} from '../lib/mw-edit
 import LazyScratchBlocks from '../lib/tw-lazy-scratch-blocks';
 import AddonHooks from '../addons/hooks.js';
 import WindowManager from '../addons/window-system/window-manager';
-import {applyWarpBreaker, WARP_BREAKER_STORAGE_KEY} from '../lib/tw-warp-breaker';
 
 const messages = defineMessages({
     newFramerate: {
@@ -102,7 +101,6 @@ class UsernameModal extends React.Component {
             'handleRemoveFencingChange',
             'handleRemoveLimitsChange',
             'handleWarpTimerChange',
-            'handleWarpBreakerChange',
             'handleStageWidthChange',
             'handleStageHeightChange',
             'handleDisableCompilerChange',
@@ -172,14 +170,6 @@ class UsernameModal extends React.Component {
         this.props.vm.setCompilerOptions({
             warpTimer: e.target.checked
         });
-    }
-    handleWarpBreakerChange (value) {
-        const parsed = Number(value);
-        if (!Number.isFinite(parsed) || parsed < 0) return;
-        const threshold = Math.min(60000, Math.round(parsed));
-        applyWarpBreaker(this.props.vm, threshold);
-        this.props.onSetWarpBreakerThreshold(threshold);
-        setStorageItem(WARP_BREAKER_STORAGE_KEY, String(threshold));
     }
     handleDisableCompilerChange (e) {
         this.props.vm.setCompilerOptions({
@@ -436,7 +426,6 @@ class UsernameModal extends React.Component {
                 onRemoveFencingChange={this.handleRemoveFencingChange}
                 onRemoveLimitsChange={this.handleRemoveLimitsChange}
                 onWarpTimerChange={this.handleWarpTimerChange}
-                onWarpBreakerChange={this.handleWarpBreakerChange}
                 onStageWidthChange={this.handleStageWidthChange}
                 onStageHeightChange={this.handleStageHeightChange}
                 onDisableCompilerChange={this.handleDisableCompilerChange}
@@ -522,8 +511,6 @@ UsernameModal.propTypes = {
     removeFencing: PropTypes.bool,
     removeLimits: PropTypes.bool,
     warpTimer: PropTypes.bool,
-    warpBreakerThreshold: PropTypes.number,
-    onSetWarpBreakerThreshold: PropTypes.func,
     customStageSize: PropTypes.shape({
         width: PropTypes.number,
         height: PropTypes.number
@@ -549,7 +536,6 @@ const mapStateToProps = state => ({
     removeFencing: !state.scratchGui.tw.runtimeOptions.fencing,
     removeLimits: !state.scratchGui.tw.runtimeOptions.miscLimits,
     warpTimer: state.scratchGui.tw.compilerOptions.warpTimer,
-    warpBreakerThreshold: state.scratchGui.tw.warpBreakerThreshold,
     disableCompiler: !state.scratchGui.tw.compilerOptions.enabled,
     customStageSize: state.scratchGui.customStageSize,
     // Handle possible undefined value for caseSensitiveLists
@@ -564,7 +550,6 @@ const mapDispatchToProps = dispatch => ({
     onSetCloudHost: cloudHost => dispatch(setCloudHost(cloudHost)),
     onSetCloud: cloud => dispatch(setCloud(cloud)),
     onSetCustomStageSize: (width, height) => dispatch(setCustomStageSize(width, height)),
-    onSetWarpBreakerThreshold: threshold => dispatch(setWarpBreakerThreshold(threshold)),
     onChangeTheme: theme => {
         dispatch(setTheme(theme));
         applyTheme(theme);

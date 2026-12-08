@@ -401,6 +401,19 @@ const TARGET_CSS = {
         :is([class*="modal-content"], .modal-window-content, .addon-window-content) [class*="settings-modal_theme-card-preview"] {
             background-color: var(--fg-hover) !important;
         }
+        /* ---- 自定义主题库（设置 → 主题 → 我的主题）的卡片不是"卡片底板 + 内容"结构 ----
+           DOM 是 li.tile > button.tile-preview-button(预览图) + div.tile-info(名称/说明)。
+           预览图自己就是一张圆角卡片，文字条本来没有底色。但 li 的类名
+           custom-themes_tile_<hash> 含 "tile"，被上面的卡片上色规则整块铺了 --fg-glass；
+           预览图把上半截盖住，于是只有下方的文字区露出一条与页面不同色的深色矩形
+           （用户反馈的「毛玻璃主题这里背景不一样」就是它）。
+           li 本身不是表面，只是排版容器 → 整族撤销上色，文字回到页面玻璃底色上。
+           下面的 [W] 只撤销"嵌套子部件"，管不到最外层的 li，所以必须单独写这一条。
+           注意不能写成 :where(...)（特异性归零会输给上色规则），这里用 :is() 保持
+           与原规则同为 (0,2,0)，靠书写顺序取胜。 */
+        :is([class*="modal-content"], .modal-window-content, .addon-window-content) :is([class*="custom-themes_tile"]) {
+            background-color: transparent !important;
+        }
         /* ---- [W] 去叠色：上色只作用于"最外层"的卡片本体，内部子部件不再重复上色 ----
            为什么必须要这一步：CSS Module 编译出的类名是 文件名_local_哈希，
            于是宽匹配 [class*="card"] 会把同一组件里**所有以 card 开头的 local**
@@ -425,13 +438,27 @@ const TARGET_CSS = {
                简写会把子部件的内联渐变（如自定义主题色卡的预览）一起清掉。
              · 加新上色族时的扫描办法：列出 src 下所有 css 中"选择器含该关键字
                且声明了不透明 background/background-color"的 local，
-               与上色族的类名取交集 —— 交集里除了族根，就是需要进白名单的子部件。 */
+               与上色族的类名取交集 —— 交集里除了族根，就是需要进白名单的子部件。
+             · ⚠ 换行时别在 :not() 后面留冒号：写成「:not(a): + 换行 + :not(b)」时，
+               那个裸冒号是选择器解析错误，浏览器会把**整条规则**丢掉（不是丢一个选择器）。
+               本条曾经就是这样写坏过，于是"去叠色"从未生效 —— 表现正是
+               "卡片文字块比卡片本体深一层"（用户 2026-12-08 截图：扩展库卡片
+               上面浅、下面深两条色带，以及搜索行与窗口不同色）。 */
         :is([class*="modal-content"], .modal-window-content, .addon-window-content) :where([class*="card"], [class*="panel"], [class*="tile"])
             :is([class*="card"], [class*="panel"], [class*="tile"]):where(
-                :not([class*="card-icon"]):not([class*="card-loaded-check"]):not([class*="card-inset-icon"]):
-                :not([class*="left-card"]):not([class*="ct-card-swatch"]):not([class*="chart-card"]):
+                :not([class*="card-icon"]):not([class*="card-loaded-check"]):not([class*="card-inset-icon"])
+                :not([class*="left-card"]):not([class*="ct-card-swatch"]):not([class*="chart-card"])
                 :not([class*="memory-info-card"]) ) {
             background-color: transparent !important;
+        }
+        /* ---- [W-2] 扩展库卡片：整张卡片统一成同一档玻璃 ----
+           tw-extension-library 的卡片结构是
+             .card > .card-select > .card-text(+ .card-name / .card-description)
+           .card 是栅格项、会被拉到整行等高；.card-select / .card-text 只是内容高度的子块。
+           [W] 生效后内层子块已撤销上色，这里再把卡片本体钉一次 glass，避免某个
+           子块在别的规则里被重新刷上色后"文字块比卡片下方留白更深"的色带复现。 */
+        :is([class*="modal-content"], .modal-window-content, .addon-window-content) [class*="extension-library_card_"] {
+            background-color: var(--fg-glass) !important;
         }
         /* custom-procedures 的 .container 使用单独的 background 属性，用 background 简写覆盖 */
         [class*="modal-content"], .modal-window-content, .addon-window-content [class*="custom-procedures_container"] {
@@ -835,11 +862,35 @@ const TARGET_CSS = {
         }
 
 /* [M] 素材库（library）搜索行 —— 与 [K] 的 toolbar 同源问题，
-       是窗口顶部一条通栏实底（$ui-modal-background）。 */
-        [class*="modal-content"], .modal-window-content, .addon-window-content [class*="library_search-row"],
-        [class*="modal-content"], .modal-window-content, .addon-window-content [class*="library_searchRow"] {
+       是窗口顶部一条通栏实底（$ui-modal-background）。
+       ⚠ [class*="library_search-row"] 是包含匹配，会连带命中
+         extension-library_search-row_<hash>（扩展库窗口的搜索行）。两者的形状不同：
+         素材库的是一条通栏实底带，扩展库的是一个带边框的输入条（源样式 transparent
+         由 [D] 那一组负责透明化）。不排除的话，扩展库搜索行会被这里重新刷上一层
+         glass，和窗口其它位置差一档（用户反馈的「上面一样浅」就是这个）。
+       所以这里显式排除 extension-library_ 前缀。 */
+        [class*="modal-content"], .modal-window-content, .addon-window-content [class*="library_search-row"]:not([class*="extension-library_"]),
+        [class*="modal-content"], .modal-window-content, .addon-window-content [class*="library_searchRow"]:not([class*="extension-library_"]) {
             background-color: var(--fg-glass) !important;
             background: var(--fg-glass) !important;
+        }
+/* [M-2] search-row 内的输入框必须透明 —— 这一类行本身（1px 边框，源样式里行有底色）
+       才是「输入框」这个视觉单元，行内的 <input> 源样式就是 background: transparent。
+       但 [H] 的 input:not([type]) 会给它铺一层 cardGlass，于是整行变成
+       "外面一圈行底色 + 中间一块更深的矩形输入区"（用户截图：扩展库搜索框只有中间发黑）。
+       同类全都命中：素材库 library 与扩展库 tw-extension-library 用的是同一个
+       .search-row > input.search 结构（kebab-case search-row 只有这两处）。
+       ⚠ 特异性：input:not([type]) 是 (0,2,1)，:focus 版本更高到 (0,3,1)，
+         比 [M-2] 原来的 (0,2,0) 都高，所以上一版完全没生效 —— 而且一聚焦输入框
+         颜色就会变（截图里正在输入，所以那块是黑的）。
+         这里把常态 (0,2,1) 和 :focus (0,3,1) 两条都写上，各自与 [H] 打平并靠后取胜。
+       不要顺手匹配 camelCase 的 searchRow（workspace-bookmarks-menu）：那边行没有底色，
+       边框在 input 自己身上，input 就是要显示的输入框本体。 */
+        :is([class*="modal-content"], .modal-window-content, .addon-window-content) [class*="search-row"] input,
+        :is([class*="modal-content"], .modal-window-content, .addon-window-content) [class*="search-row"] input:focus,
+        :is([class*="modal-content"], .modal-window-content, .addon-window-content) [class*="search-row"] textarea {
+            background-color: transparent !important;
+            background: transparent !important;
         }
 
 /* [S] 自承载玻璃浮层群 —— body 级 append、无 addon-window 祖先，
