@@ -12,10 +12,9 @@ import {initMenuBarLayout} from '../mw-menu-bar-layout';
 
 import {
     setCloud,
-    setUsername,
-    setWarpBreakerThreshold
+    setUsername
 } from '../../reducers/tw';
-import {applyWarpBreaker, WARP_BREAKER_STORAGE_KEY} from '../tw-warp-breaker';
+import {applyWarpBreaker} from '../tw-warp-breaker';
 import {getDisableCloudVariables} from '../mw-editor-defaults.js';
 import {
     defaultProjectId,
@@ -404,15 +403,9 @@ const TWStateManager = function (WrappedComponent) {
                 });
             }
 
-            // Warp 超时熔断：应用本地持久化或默认阈值（GUI 层安全网）
-            const savedBreaker = getStorageItem(WARP_BREAKER_STORAGE_KEY);
-            const parsedBreaker = savedBreaker === null ? NaN : Number(savedBreaker);
-            const breakerThreshold = Number.isFinite(parsedBreaker) && parsedBreaker >= 0 ?
-                parsedBreaker : this.props.warpBreakerThreshold;
-            applyWarpBreaker(this.props.vm, breakerThreshold);
-            if (breakerThreshold !== this.props.warpBreakerThreshold) {
-                this.props.onSetWarpBreakerThreshold(breakerThreshold);
-            }
+            // Warp 超时熔断：使用状态中的阈值（默认 0 即关闭），不再读取本地持久化，
+            // 避免历史保存的值让已隐藏的功能被悄悄重新启用
+            applyWarpBreaker(this.props.vm, this.props.warpBreakerThreshold);
 
             for (const extension of urlParams.getAll('extension')) {
                 this.props.vm.extensionManager.loadExtensionURL(extension);
@@ -738,7 +731,6 @@ const TWStateManager = function (WrappedComponent) {
                 compilerOptions,
                 runtimeOptions,
                 warpBreakerThreshold,
-                onSetWarpBreakerThreshold,
                 highQualityPen,
                 framerate,
                 interpolation,
@@ -788,7 +780,6 @@ const TWStateManager = function (WrappedComponent) {
         highQualityPen: PropTypes.bool,
         framerate: PropTypes.number,
         warpBreakerThreshold: PropTypes.number,
-        onSetWarpBreakerThreshold: PropTypes.func,
         interpolation: PropTypes.bool,
         turbo: PropTypes.bool,
         onSetIsFullScreen: PropTypes.func,
@@ -834,7 +825,6 @@ const TWStateManager = function (WrappedComponent) {
         onSetProjectId: projectId => dispatch(setProjectId(projectId)),
         onSetUsername: username => dispatch(setUsername(username)),
         onSetCloud: cloud => dispatch(setCloud(cloud)),
-        onSetWarpBreakerThreshold: threshold => dispatch(setWarpBreakerThreshold(threshold)),
         onSetCollaborationRoomId: roomId => dispatch(setCollaborationRoomId(roomId)),
         onOpenCollaborationModal: () => dispatch(openCollaborationModal())
     });

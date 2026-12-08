@@ -25,8 +25,8 @@ import {isLowEndDevice} from '../lib/utils/device-performance.js';
 export const initialState = {
     framerate: 30,
     interpolation: false,
-    // Warp 超时熔断阈值（毫秒）。GUI 层安全网，0 表示禁用。默认 2000ms。
-    warpBreakerThreshold: 2000,
+    // Warp 超时熔断阈值（毫秒）。GUI 层安全网，0 表示禁用。默认 0（关闭）。
+    warpBreakerThreshold: 0,
     cloud: true,
     username: '',
     // Enable high-quality pen rendering by default on capable devices;
