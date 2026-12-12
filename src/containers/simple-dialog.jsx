@@ -20,16 +20,18 @@ class SimpleDialogContainer extends React.PureComponent {
         }
     }
 
-    handleOk = value => {
+    // 透传全部字段值。表单类对话框（type === 'form'）会带多个字段，
+    // 这里只接一个参数会把第二字段（例如书签的「分类」）静默丢掉。
+    handleOk = (...values) => {
         if (this.settled) return;
         this.settled = true;
         const {onOk, simpleDialogConfig} = this.props;
         this.props.onRequestClose();
         if (onOk) {
-            onOk(value);
+            onOk(...values);
         }
         if (simpleDialogConfig && simpleDialogConfig.onOk) {
-            simpleDialogConfig.onOk(value);
+            simpleDialogConfig.onOk(...values);
         }
     };
 
@@ -51,7 +53,7 @@ class SimpleDialogContainer extends React.PureComponent {
             return null;
         }
 
-        const {type, title, message, defaultValue} = this.props.simpleDialogConfig;
+        const {type, title, message, defaultValue, defaultValue2} = this.props.simpleDialogConfig;
 
         return (
             <SimpleDialog
@@ -59,6 +61,7 @@ class SimpleDialogContainer extends React.PureComponent {
                 title={title}
                 message={message}
                 defaultValue={defaultValue}
+                defaultValue2={defaultValue2}
                 onOk={this.handleOk}
                 onCancel={this.handleCancel}
             />
@@ -70,10 +73,11 @@ SimpleDialogContainer.propTypes = {
     onRequestClose: PropTypes.func.isRequired,
     simpleDialog: PropTypes.bool,
     simpleDialogConfig: PropTypes.shape({
-        type: PropTypes.oneOf(['alert', 'confirm', 'prompt']).isRequired,
+        type: PropTypes.oneOf(['alert', 'confirm', 'prompt', 'form']).isRequired,
         title: PropTypes.string.isRequired,
         message: PropTypes.node.isRequired,
         defaultValue: PropTypes.string,
+        defaultValue2: PropTypes.string,
         onOk: PropTypes.func,
         onCancel: PropTypes.func
     }),

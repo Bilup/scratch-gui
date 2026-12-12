@@ -8,6 +8,7 @@ import {
     Pencil,
     Plus,
     Star,
+    Tag,
     Trash2,
     Upload,
     GripVertical
@@ -128,7 +129,10 @@ const WorkspaceBookmarksMenu = props => {
                 return (b.timestamp || 0) - (a.timestamp || 0);
             });
         }
-        const sortedCategories = [...categories].sort((a, b) => a.localeCompare(b));
+        /* 以书签实际用到的分类为准：省略 categories 里没登记的条目会让整组书签
+           从列表里消失（导入的 JSON / 旧版数据的 categories 可能不全）。 */
+        const allCategories = new Set([...categories, ...byCategory.keys()]);
+        const sortedCategories = [...allCategories].sort((a, b) => a.localeCompare(b));
         return {byCategory, sortedCategories};
     }, [enableCategories, filtered, categories, intl]);
 
@@ -340,6 +344,23 @@ const WorkspaceBookmarksMenu = props => {
                             })}
                         >
                             <Pencil size={ICON_SIZE} />
+                        </button>
+                        {/* 铅笔只做内联改名，改分类需要走完整表单（名称 + 分类） */}
+                        <button
+                            className={styles.bookmarkButton}
+                            onClick={e => {
+                                e.stopPropagation();
+                                /* 不传第二个参数 -> 打开完整表单，可同时改名称与分类 */
+                                onEditBookmark(indexInAll);
+                            }}
+                            type="button"
+                            title={intl.formatMessage({
+                                defaultMessage: 'Edit name and category',
+                                description: 'Open the bookmark form to change its name and category',
+                                id: 'tw.workspaceBookmarks.editDetailsTooltip'
+                            })}
+                        >
+                            <Tag size={ICON_SIZE} />
                         </button>
                         <button
                             className={styles.bookmarkButton}
