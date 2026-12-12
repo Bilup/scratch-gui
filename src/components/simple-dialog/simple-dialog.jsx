@@ -74,13 +74,17 @@ class SimpleDialogComponent extends React.Component {
                 resizable={false}
             >
                 <div className={styles.body}>
-                    <p
-                        id="simpleDialog-title"
-                        className={styles.message}
-                        role="alert"
-                    >
-                        {message}
-                    </p>
+                    {/* 表单类对话框自带字段标签，message 往往和第一个标签重复，
+                        这里不再渲染，避免出现两行「书签名称」。 */}
+                    {!isForm && (
+                        <p
+                            id="simpleDialog-title"
+                            className={styles.message}
+                            role="alert"
+                        >
+                            {message}
+                        </p>
+                    )}
 
                     {isPrompt && (
                         <input
@@ -98,7 +102,10 @@ class SimpleDialogComponent extends React.Component {
 
                     {isForm && (
                         <>
-                            <label className={styles.formLabel}>
+                            <label
+                                id="simpleDialog-title"
+                                className={styles.formLabel}
+                            >
                                 <FormattedMessage
                                     defaultMessage="Bookmark name:"
                                     description="Label for bookmark name field"
