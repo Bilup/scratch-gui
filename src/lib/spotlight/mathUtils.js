@@ -3,13 +3,18 @@
 const startersRegex = /^(what\s+is|what'?s|how\s+much\s+is|convert|calculate|compute|find)\s+/i;
 
 /**
+ * @param {string} expression The expression to clean
+ * @returns {string} The expression without starter words or spaces
+ */
+const cleanMathExpression = expression => expression.replace(startersRegex, '').replace(/\s+/g, '');
+
+/**
  * @param {string} expression The math expression to evaluate
  * @returns {number | null} The result of the math evaluation, or null if it failed
  */
 const evaluateMath = expression => {
     try {
-        let cleaned = expression.replace(startersRegex, '');
-        cleaned = cleaned.replace(/\s+/g, '');
+        const cleaned = cleanMathExpression(expression);
         if (!/^[0-9+\-*/.()%]+$/.test(cleaned)) {
             return null;
         }
@@ -150,6 +155,7 @@ const tryUnitConversion = input => {
 };
 
 export {
+    cleanMathExpression,
     evaluateMath,
     tryUnitConversion
 };
