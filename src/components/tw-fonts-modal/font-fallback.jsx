@@ -1,9 +1,10 @@
 import React from 'react';
 import PropTypes from 'prop-types';
 import {FormattedMessage} from 'react-intl';
-import styles from './fonts-modal.css';
-import bindAll from 'lodash.bindall';
 import classNames from 'classnames';
+import bindAll from 'lodash.bindall';
+import {Check} from 'lucide-react';
+import styles from './fonts-modal.css';
 
 // These are font names, not UI text: they must never be translated, because
 // they are used directly as the CSS font-family for each preview.
@@ -25,8 +26,8 @@ class FontFallback extends React.Component {
         ]);
     }
 
-    handleClick (family) {
-        this.props.onChange(family);
+    handleClick (e) {
+        this.props.onChange(e.currentTarget.dataset.family);
     }
 
     render () {
@@ -40,27 +41,31 @@ class FontFallback extends React.Component {
                     />
                 </div>
 
-                <div className={styles.fallbackList}>
-                    {FALLBACK_FONTS.map(family => (
-                        <div
-                            key={family}
-                            className={classNames(styles.fallbackItem, {
-                                [styles.fallbackItemSelected]: this.props.fallback === family
-                            })}
-                            onClick={() => this.handleClick(family)}
-                            style={{fontFamily: family}}
-                            role="button"
-                            tabIndex={0}
-                            onKeyDown={e => {
-                                if (e.key === 'Enter') this.handleClick(family);
-                            }}
-                        >
-                            <span>{family}</span>
-                            {this.props.fallback === family && (
-                                <span className={styles.fallbackCheckmark}>{'✓'}</span>
-                            )}
-                        </div>
-                    ))}
+                <div className={styles.fallbackChips}>
+                    {FALLBACK_FONTS.map(family => {
+                        const selected = this.props.fallback === family;
+                        return (
+                            <button
+                                type="button"
+                                key={family}
+                                className={classNames(styles.fallbackChip, {
+                                    [styles.fallbackChipSelected]: selected
+                                })}
+                                data-family={family}
+                                onClick={this.handleClick}
+                                style={{fontFamily: family}}
+                                aria-pressed={selected}
+                            >
+                                {selected && (
+                                    <Check
+                                        size={12}
+                                        aria-hidden="true"
+                                    />
+                                )}
+                                {family}
+                            </button>
+                        );
+                    })}
                 </div>
             </div>
         );

@@ -1767,7 +1767,16 @@
     "debugger/severity-warn": "警告",
     "debugger/severity-error": "错误",
     "debugger/clone-of": "{sprite} 的克隆体",
-    "debugger/argument-content": "内容"
+    "debugger/argument-content": "内容",
+    "tw.fonts.searching": "搜索中...",
+    "mw.fonts.back": "返回",
+    "mw.fonts.cancel": "取消",
+    "mw.fonts.installed": "已安装字体",
+    "mw.fonts.clearSearch": "清除搜索",
+    "mw.fonts.chooseFile": "选择文件",
+    "mw.fonts.noFile": "未选择文件",
+    "mw.fonts.supportedFormats": "支持的格式：{formats}",
+    "mw.fonts.useFont": "使用 {font}"
   },
   "en": {
     "mw.menuBar.file": "File",

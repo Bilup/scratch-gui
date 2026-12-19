@@ -1,7 +1,6 @@
 import PropTypes from 'prop-types';
 import React from 'react';
 import {FormattedMessage, injectIntl, intlShape} from 'react-intl';
-import {useIntl} from '../../lib/tw-use-intl.jsx';
 import {connect} from 'react-redux';
 import classNames from 'classnames';
 
@@ -11,129 +10,51 @@ import {applyTheme} from '../../lib/themes/themePersistance.js';
 import {
     loadGoogleFont,
     searchGoogleFonts,
+    getGoogleFontsList,
     getPopularGoogleFonts,
-    isGoogleFont
+    getCachedGoogleFontsList,
+    isPopularGoogleFont
 } from '../../lib/themes/google-fonts.js';
-import {RotateCcw, Globe, Monitor, Check, History} from 'lucide-react';
+import {normalizeFontFamilyName} from '../../lib/themes/fonts.js';
+import {
+    Check,
+    ChevronRight,
+    FileUp,
+    Globe,
+    History,
+    Monitor,
+    RotateCcw,
+    Search,
+    X
+} from 'lucide-react';
 
-import styles from '../menu-bar/settings-menu.css';
-import localFontsStyles from '../tw-fonts-modal/fonts-modal.css';
+import styles from './mw-fonts-window.css';
+import FontRow from './font-row.jsx';
 import AddSystemFont from '../tw-fonts-modal/add-system-font.jsx';
 import AddCustomFont from '../tw-fonts-modal/add-custom-font.jsx';
 import ManageFont from '../tw-fonts-modal/manage-font.jsx';
 
+const FONT_FORMATS = ['ttf', 'otf', 'woff', 'woff2'];
+const FORMAT_LIST = FONT_FORMATS.map(ext => `.${ext}`).join(', ');
+
 const getFontFamily = font => (typeof font === 'string' ? font : font.family);
 
-// Reusable Font List Item
-const FontListItem = ({family, onClick}) => (
-    <div
-        className={styles.fontItem}
-        data-family={family}
-        onClick={onClick}
-        style={{fontFamily: family}}
-        title={family}
-    >
-        {family}
-    </div>
-);
-
-FontListItem.propTypes = {
-    family: PropTypes.string.isRequired,
-    onClick: PropTypes.func.isRequired
-};
-
-// New: Generic Font Section Component
-// Note: React Intl message IDs must be statically analyzable for extraction.
-// Pass a <FormattedMessage/> element from the callsite instead of passing id/defaultMessage as props.
-const FontSection = ({icon: Icon, title, children}) => (
-    <div className={styles.fontSection}>
-        <div className={styles.fontSectionTitle}>
-            <div className={styles.fontSectionTitleLeft}>
-                <Icon className={styles.icon} />
-                {title}
-            </div>
-        </div>
-        {children}
-    </div>
-);
-
-FontSection.propTypes = {
-    icon: PropTypes.elementType.isRequired,
-    title: PropTypes.node.isRequired,
-    children: PropTypes.node
-};
-
-// New: Selected Font Display
-const SelectedFontDisplay = ({selectedFont, onReset, onRemove}) => {
-    const intl = useIntl();
-    return (
-        <div className={styles.fontSection}>
-            <div className={styles.fontSectionTitle}>
-                <div className={styles.fontSectionTitleLeft}>
-                    <Check className={styles.icon} />
-                    <FormattedMessage
-                        defaultMessage="Selected font"
-                        id="tw.fonts.selectedFont"
-                    />
-                </div>
-                <button
-                    className={styles.resetButton}
-                    onClick={onReset}
-                    title={intl.formatMessage({
-                        defaultMessage: 'Reset to default font',
-                        id: 'mw.fonts.resetToDefault'
-                    })}
-                >
-                    <RotateCcw
-                        size={14}
-                        className={styles.inlineIcon}
-                    />
-                    <FormattedMessage
-                        defaultMessage="Reset"
-                        id="tw.fonts.reset"
-                    />
-                </button>
-            </div>
-            <div className={styles.selectedFontsList}>
-                {selectedFont ? (
-                    <div className={styles.selectedFont}>
-                        <span style={{fontFamily: selectedFont}}>{selectedFont}</span>
-                        <button
-                            className={styles.removeButton}
-                            onClick={onRemove}
-                            title={intl.formatMessage({
-                                defaultMessage: 'Remove font',
-                                id: 'mw.fonts.removeFont'
-                            })}
-                        >
-                            {'×'}
-                        </button>
-                    </div>
-                ) : (
-                    <div className={styles.fontHint}>
-                        <FormattedMessage
-                            defaultMessage="Default"
-                            id="tw.fonts.default"
-                        />
-                    </div>
-                )}
-            </div>
-        </div>
-    );
-};
-
-SelectedFontDisplay.propTypes = {
-    selectedFont: PropTypes.string,
-    onReset: PropTypes.func.isRequired,
-    onRemove: PropTypes.func.isRequired
+// Decide whether a family is a Google Font without waiting on the network.
+// Uses the fetched list when available, otherwise the bundled popular list.
+const isKnownGoogleFont = family => {
+    const target = normalizeFontFamilyName(family).toLowerCase();
+    if (!target) return false;
+    const cached = getCachedGoogleFontsList();
+    if (cached) return cached.some(font => getFontFamily(font).toLowerCase() === target);
+    return isPopularGoogleFont(target);
 };
 
 class MWFontsWindow extends React.Component {
     constructor (props) {
         super(props);
         this.state = {
+            activeTab: 'google',
             googleFontInput: '',
-            systemFontInput: '',
             popularFonts: getPopularGoogleFonts(),
             searchResults: [],
             loading: false,
@@ -177,18 +98,20 @@ class MWFontsWindow extends React.Component {
     };
 
     // Recent fonts may come from a previous session, where only the selected
-    // font is loaded by the theme. Load the Google ones so their previews work.
-    loadHistoryPreviewFonts = async () => {
-        const history = (this.props.theme.fonts.history || []).filter(Boolean);
-        await Promise.all(history.map(async family => {
-            try {
-                if (await isGoogleFont(family)) {
-                    await loadGoogleFont(family);
-                }
-            } catch {
-                // Not a Google font or offline; keep the fallback font.
-            }
-        }));
+    // font is loaded by the theme. Load the Google ones so their previews work,
+    // without blocking the UI on requests to Google Fonts.
+    loadHistoryPreviewFonts = () => {
+        const history = [...new Set(
+            (this.props.theme.fonts.history || [])
+                .map(normalizeFontFamilyName)
+                .filter(Boolean)
+        )];
+        history.filter(isKnownGoogleFont).forEach(family => {
+            loadGoogleFont(family).catch(() => {});
+        });
+        // Warm the full list in the background so non-popular Google families
+        // in history can still be recognized when clicked later.
+        getGoogleFontsList().catch(() => {});
     };
 
     getFontManager = () => this.props.vm?.runtime?.fontManager || null;
@@ -201,33 +124,67 @@ class MWFontsWindow extends React.Component {
     };
 
     setSelectedFont = ({google = [], system = [], historyFont} = {}) => {
-        const family = historyFont?.trim();
+        const family = normalizeFontFamilyName(historyFont);
+        const currentHistory = (this.props.theme.fonts.history || [])
+            .map(normalizeFontFamilyName)
+            .filter(Boolean);
         const history = family ?
-            [...this.props.theme.fonts.history.filter(f => f !== family), family].slice(-10) :
-            this.props.theme.fonts.history;
+            [
+                ...currentHistory.filter(f => f.toLowerCase() !== family.toLowerCase()),
+                family
+            ].slice(-10) :
+            currentHistory;
 
-        const newFonts = {google, system, history};
+        const newFonts = {
+            google: google.map(normalizeFontFamilyName).filter(Boolean),
+            system: system.map(normalizeFontFamilyName).filter(Boolean),
+            history
+        };
         this.props.onChangeTheme(this.props.theme.set('fonts', newFonts));
     };
 
     resetFonts = () => this.setSelectedFont({google: [], system: []});
 
     getSelectedFontName = () =>
-        this.props.theme.fonts.google[0] || this.props.theme.fonts.system[0] || null;
+        normalizeFontFamilyName(this.props.theme.fonts.google[0]) ||
+        normalizeFontFamilyName(this.props.theme.fonts.system[0]) || null;
 
-    // DRY: Unified history selection
-    selectFromHistory = async family => {
-        if (!family) return;
-        try {
-            const isGoogle = await isGoogleFont(family);
-            if (isGoogle) {
-                await loadGoogleFont(family);
-                this.setSelectedFont({google: [family], historyFont: family});
-            } else {
-                this.setSelectedFont({system: [family], historyFont: family});
-            }
-        } catch {
-            this.setSelectedFont({system: [family], historyFont: family});
+    handleResetFonts = () => this.resetFonts();
+
+    handleSelectGoogleFont = family => {
+        this.addGoogleFont(family);
+    };
+
+    handleSelectRecentFont = family => {
+        this.selectFromHistory(family);
+    };
+
+    handleSelectSystemFont = family => {
+        if (family) this.setSelectedFont({system: [family], historyFont: family});
+    };
+
+    handleFontAdded = family => {
+        if (family) this.setSelectedFont({system: [family], historyFont: family});
+    };
+
+    handleOpenSystemScreen = () => this.setState({localScreen: 'system'});
+
+    handleOpenCustomScreen = () => this.setState({localScreen: 'custom'});
+
+    handleCloseSubScreen = () => this.setState({localScreen: ''});
+
+    handleTabClick = e => this.setState({activeTab: e.currentTarget.dataset.tab});
+
+    // DRY: Unified history selection. Must not await network requests, or a
+    // blocked/slow Google Fonts endpoint makes clicking a recent font do nothing.
+    selectFromHistory = family => {
+        const normalized = normalizeFontFamilyName(family);
+        if (!normalized) return;
+        if (isKnownGoogleFont(normalized)) {
+            this.setSelectedFont({google: [normalized], historyFont: normalized});
+            loadGoogleFont(normalized).catch(() => {});
+        } else {
+            this.setSelectedFont({system: [normalized], historyFont: normalized});
         }
     };
 
@@ -240,9 +197,18 @@ class MWFontsWindow extends React.Component {
         this.searchTimeout = setTimeout(() => this.searchGoogleFonts(value), 300);
     };
 
+    handleClearGoogleSearch = () => {
+        if (this.searchTimeout) clearTimeout(this.searchTimeout);
+        this.setState({
+            googleFontInput: '',
+            searchResults: [],
+            loading: false
+        });
+    };
+
     searchGoogleFonts = async query => {
         const trimmed = query.trim();
-        if (!trimmed) return this.setState({searchResults: []});
+        if (!trimmed) return this.setState({searchResults: [], loading: false});
 
         this.setState({loading: true});
         try {
@@ -260,15 +226,17 @@ class MWFontsWindow extends React.Component {
     };
 
     addGoogleFont = async fontFamily => {
-        const family = fontFamily?.trim();
+        const family = normalizeFontFamilyName(fontFamily);
         if (!family) return;
 
+        // Apply the selection immediately; the webfont loads in the background
+        // and falls back to system fonts if Google Fonts is unreachable.
+        this.setSelectedFont({google: [family], historyFont: family});
+        this.setState({googleFontInput: ''});
         try {
             await loadGoogleFont(family);
-            this.setSelectedFont({google: [family], historyFont: family});
-            this.setState({googleFontInput: ''});
         } catch (err) {
-            console.error('Error loading Google Font:', err);
+            console.warn('Error loading Google Font:', err);
         }
     };
 
@@ -283,246 +251,371 @@ class MWFontsWindow extends React.Component {
             this.state.searchResults :
             this.state.popularFonts.slice(0, 5));
 
-    renderGoogleFontsList = () => {
+    renderGoogleTab = () => {
+        const {intl} = this.props;
         const query = this.state.googleFontInput.trim();
-        const list = this.getGoogleDisplayFonts();
-
-        if (this.state.loading) {
-            return (<div className={styles.fontHint}><FormattedMessage
-                defaultMessage="Searching…"
-                id="tw.fonts.searching"
-            /></div>);
-        }
-        if (query && list.length === 0) {
-            return (<div className={styles.fontHint}><FormattedMessage
-                defaultMessage="No results"
-                id="tw.fonts.noResults"
-            /></div>);
-        }
+        const displayFonts = this.getGoogleDisplayFonts();
+        const selectedFont = this.getSelectedFontName();
 
         return (
-            <div className={styles.fontList}>
-                {list.map(font => (
-                    <FontListItem
-                        key={getFontFamily(font)}
-                        family={getFontFamily(font)}
-                        onClick={() => this.addGoogleFont(getFontFamily(font))}
+            <div className={styles.pane}>
+                <div className={styles.searchBox}>
+                    <Search
+                        size={15}
+                        className={styles.searchIcon}
                     />
-                ))}
+                    <input
+                        type="text"
+                        className={styles.searchInput}
+                        placeholder={intl.formatMessage({
+                            defaultMessage: 'Search Google Fonts...',
+                            description: 'Placeholder text for Google Fonts search input',
+                            id: 'tw.fonts.googleFontsSearch'
+                        })}
+                        value={this.state.googleFontInput}
+                        onChange={this.handleGoogleFontInputChange}
+                        onKeyDown={this.handleGoogleInputKeyDown}
+                    />
+                    {this.state.googleFontInput && (
+                        <button
+                            type="button"
+                            className={styles.searchClear}
+                            onClick={this.handleClearGoogleSearch}
+                            title={intl.formatMessage({
+                                defaultMessage: 'Clear search',
+                                description: 'Tooltip for clearing the font search input',
+                                id: 'mw.fonts.clearSearch'
+                            })}
+                        >
+                            <X size={14} />
+                        </button>
+                    )}
+                </div>
+                {this.state.loading ? (
+                    <div className={styles.emptyState}>
+                        <FormattedMessage
+                            defaultMessage="Searching…"
+                            id="tw.fonts.searching"
+                        />
+                    </div>
+                ) : query && displayFonts.length === 0 ? (
+                    <div className={styles.emptyState}>
+                        <FormattedMessage
+                            defaultMessage="No results"
+                            id="tw.fonts.noResults"
+                        />
+                    </div>
+                ) : (
+                    <div className={classNames(styles.listBox, styles.scrollBox)}>
+                        {displayFonts.map(font => {
+                            const family = getFontFamily(font);
+                            return (
+                                <FontRow
+                                    key={family}
+                                    family={family}
+                                    selected={selectedFont === family}
+                                    onSelect={this.handleSelectGoogleFont}
+                                />
+                            );
+                        })}
+                    </div>
+                )}
             </div>
         );
     };
 
-    // DRY: Local/System font handling
-    handleSystemFontInputChange = e => this.setState({systemFontInput: e.target.value});
-
-    addSystemFont = () => {
-        const family = this.state.systemFontInput.trim();
-        if (family) {
-            this.setSelectedFont({system: [family], historyFont: family});
-            this.setState({systemFontInput: ''});
-        }
-    };
-
-    handleSystemInputKeyDown = e => {
-        if (e.key === 'Enter') this.addSystemFont();
-    };
-
-    // Local fonts manager (unchanged structure, but extracted for clarity)
-    renderLocalFontsManager = () => {
+    renderLocalTab = () => {
+        const {localFonts} = this.state;
         const fontManager = this.getFontManager();
-        if (!fontManager) return null;
+        const selectedFont = this.getSelectedFontName();
 
-        if (this.state.localScreen === 'system') {
-            return (<AddSystemFont
-                fontManager={fontManager}
-                onClose={() => this.setState({localScreen: ''})}
-            />);
-        }
-        if (this.state.localScreen === 'custom') {
-            return (<AddCustomFont
-                fontManager={fontManager}
-                onClose={() => this.setState({localScreen: ''})}
-            />);
-        }
-
-        // Main local fonts view (unchanged but kept compact)
         return (
-            <React.Fragment>
-                <div className={localFontsStyles.openButtons}>
-                    {/* ... buttons unchanged ... */}
-                    <button
-                        className={localFontsStyles.openButton}
-                        onClick={() => this.setState({localScreen: 'system'})}
-                    >
-                        <div
-                            className={classNames(localFontsStyles.openButtonImage, localFontsStyles.systemImage)}
-                        />
-                        <div className={localFontsStyles.openButtonText}>
-                            <div className={localFontsStyles.openButtonTextMain}><FormattedMessage
-                                defaultMessage="Add a system font"
-                                id="tw.fonts.system1"
-                            /></div>
-                            <div className={localFontsStyles.openButtonTextSub}><FormattedMessage
-                                defaultMessage="May work in Scratch, but will not appear correctly for everyone."
-                                id="tw.fonts.system2"
-                            /></div>
-                        </div>
-                    </button>
-                    <button
-                        className={localFontsStyles.openButton}
-                        onClick={() => this.setState({localScreen: 'custom'})}
-                    >
-                        <div
-                            className={classNames(localFontsStyles.openButtonImage, localFontsStyles.customImage)}
-                        />
-                        <div className={localFontsStyles.openButtonText}>
-                            <div className={localFontsStyles.openButtonTextMain}><FormattedMessage
-                                defaultMessage="Add font from a file"
-                                id="tw.fonts.custom1"
-                            /></div>
-                            <div className={localFontsStyles.openButtonTextSub}>
+            <div className={styles.pane}>
+                <div className={classNames(styles.scrollBox, styles.tabScroll)}>
+                    <div className={styles.section}>
+                        <div className={styles.sectionHead}>
+                            <span className={styles.sectionTitle}>
                                 <FormattedMessage
-                                    defaultMessage="Usually will not work in Scratch. Supported formats: {formats}."
-                                    id="tw.fonts.custom2"
-                                    values={{formats: ['ttf', 'otf', 'woff', 'woff2'].map(f => `.${f}`).join(', ')}}
+                                    defaultMessage="Add a font"
+                                    id="tw.fonts.addFont"
+                                />
+                            </span>
+                        </div>
+                        <div className={styles.actionList}>
+                            <button
+                                type="button"
+                                className={styles.actionCard}
+                                onClick={this.handleOpenSystemScreen}
+                            >
+                                <span className={styles.actionIcon}>
+                                    <Monitor size={18} />
+                                </span>
+                                <span className={styles.actionText}>
+                                    <span className={styles.actionTitle}>
+                                        <FormattedMessage
+                                            defaultMessage="Add a system font"
+                                            id="tw.fonts.system1"
+                                        />
+                                    </span>
+                                    <span className={styles.actionDesc}>
+                                        <FormattedMessage
+                                            defaultMessage={'May work in Scratch, but will not appear correctly ' +
+                                                'for everyone.'}
+                                            id="tw.fonts.system2"
+                                        />
+                                    </span>
+                                </span>
+                                <ChevronRight
+                                    size={16}
+                                    className={styles.actionChevron}
+                                />
+                            </button>
+                            <button
+                                type="button"
+                                className={styles.actionCard}
+                                onClick={this.handleOpenCustomScreen}
+                            >
+                                <span className={styles.actionIcon}>
+                                    <FileUp size={18} />
+                                </span>
+                                <span className={styles.actionText}>
+                                    <span className={styles.actionTitle}>
+                                        <FormattedMessage
+                                            defaultMessage="Add font from a file"
+                                            id="tw.fonts.custom1"
+                                        />
+                                    </span>
+                                    <span className={styles.actionDesc}>
+                                        <FormattedMessage
+                                            defaultMessage={'Usually will not work in Scratch. ' +
+                                                'Supported formats: {formats}.'}
+                                            id="tw.fonts.custom2"
+                                            values={{formats: FORMAT_LIST}}
+                                        />
+                                    </span>
+                                </span>
+                                <ChevronRight
+                                    size={16}
+                                    className={styles.actionChevron}
+                                />
+                            </button>
+                        </div>
+                    </div>
+
+                    <div className={styles.section}>
+                        <div className={styles.sectionHead}>
+                            <span className={styles.sectionTitle}>
+                                <FormattedMessage
+                                    defaultMessage="Installed fonts"
+                                    id="mw.fonts.installed"
+                                />
+                            </span>
+                            {localFonts.length > 0 && (
+                                <span className={styles.countBadge}>{localFonts.length}</span>
+                            )}
+                        </div>
+                        {fontManager && localFonts.length > 0 ? (
+                            <div className={styles.installedList}>
+                                {localFonts.map((font, i) => (
+                                    <ManageFont
+                                        key={i}
+                                        {...font}
+                                        index={i}
+                                        fontManager={fontManager}
+                                        selected={selectedFont === font.name}
+                                        onSelect={this.handleSelectSystemFont}
+                                    />
+                                ))}
+                            </div>
+                        ) : (
+                            <div className={styles.emptyHint}>
+                                <FormattedMessage
+                                    defaultMessage="No fonts added yet."
+                                    id="tw.fonts.none"
                                 />
                             </div>
-                        </div>
-                    </button>
+                        )}
+                    </div>
                 </div>
+            </div>
+        );
+    };
 
-                <div className={localFontsStyles.fontsOuter}>
-                    <p>{this.state.localFonts.length ? <FormattedMessage
-                        defaultMessage="Installed fonts:"
-                        id="tw.fonts.list"
-                    /> : <FormattedMessage
-                        defaultMessage="No fonts added yet."
-                        id="tw.fonts.none"
-                    />}</p>
-                    {this.state.localFonts.length > 0 && (
-                        <div className={localFontsStyles.fonts}>
-                            {this.state.localFonts.map((font, i) => (
-                                <ManageFont
-                                    key={i}
-                                    {...font}
-                                    index={i}
-                                    fontManager={fontManager}
-                                />
-                            ))}
-                        </div>
-                    )}
+    renderRecentTab = () => {
+        const seen = new Set();
+        const recentFonts = [...(this.props.theme.fonts.history || [])]
+            .reverse()
+            .map(normalizeFontFamilyName)
+            .filter(family => {
+                if (!family) return false;
+                const key = family.toLowerCase();
+                if (seen.has(key)) return false;
+                seen.add(key);
+                return true;
+            });
+        const selectedFont = this.getSelectedFontName();
+
+        if (recentFonts.length === 0) {
+            return (
+                <div className={styles.pane}>
+                    <div className={styles.emptyState}>
+                        <History
+                            size={28}
+                            className={styles.emptyIcon}
+                        />
+                        <FormattedMessage
+                            defaultMessage="No recent fonts"
+                            id="tw.fonts.noRecent"
+                        />
+                    </div>
                 </div>
-            </React.Fragment>
+            );
+        }
+
+        return (
+            <div className={styles.pane}>
+                <div className={classNames(styles.listBox, styles.scrollBox)}>
+                    {recentFonts.map(font => (
+                        <FontRow
+                            key={font}
+                            family={font}
+                            selected={selectedFont === font}
+                            onSelect={this.handleSelectRecentFont}
+                        />
+                    ))}
+                </div>
+            </div>
         );
     };
 
     render () {
+        const {intl} = this.props;
+        const {activeTab, localScreen} = this.state;
+        const fontManager = this.getFontManager();
+
+        if (localScreen && fontManager) {
+            return (
+                <div className={styles.root}>
+                    <div className={styles.subWrap}>
+                        {localScreen === 'system' ? (
+                            <AddSystemFont
+                                fontManager={fontManager}
+                                onAdded={this.handleFontAdded}
+                                onClose={this.handleCloseSubScreen}
+                            />
+                        ) : (
+                            <AddCustomFont
+                                fontManager={fontManager}
+                                onAdded={this.handleFontAdded}
+                                onClose={this.handleCloseSubScreen}
+                            />
+                        )}
+                    </div>
+                </div>
+            );
+        }
+
         const selectedFont = this.getSelectedFontName();
-        const recentFonts = [...this.props.theme.fonts.history].reverse();
 
         return (
-            <div className={styles.fontsContainer}>
-                <SelectedFontDisplay
-                    selectedFont={selectedFont}
-                    onReset={this.resetFonts}
-                    onRemove={this.resetFonts}
-                />
-
-                <FontSection
-                    icon={History}
-                    title={(
-                        <FormattedMessage
-                            defaultMessage="Recently used"
-                            id="tw.fonts.recentlyUsed"
-                        />
-                    )}
-                >
-                    {recentFonts.length > 0 ? (
-                        <div className={styles.fontList}>
-                            {recentFonts.map(font => (
-                                <FontListItem
-                                    key={font}
-                                    family={font}
-                                    onClick={() => this.selectFromHistory(font)}
-                                />
-                            ))}
-                        </div>
-                    ) : (
-                        <div className={styles.fontHint}>
+            <div className={styles.root}>
+                <div className={styles.currentBar}>
+                    <div className={styles.currentInfo}>
+                        <div className={styles.currentLabel}>
+                            <Check size={13} />
                             <FormattedMessage
-                                defaultMessage="No recent fonts"
-                                id="tw.fonts.noRecent"
+                                defaultMessage="Selected font"
+                                id="tw.fonts.selectedFont"
                             />
                         </div>
-                    )}
-                </FontSection>
+                        {selectedFont ? (
+                            <div
+                                className={styles.currentValue}
+                                style={{fontFamily: selectedFont}}
+                                title={selectedFont}
+                            >
+                                {selectedFont}
+                            </div>
+                        ) : (
+                            <div className={classNames(styles.currentValue, styles.currentValueEmpty)}>
+                                <FormattedMessage
+                                    defaultMessage="Default"
+                                    id="tw.fonts.default"
+                                />
+                            </div>
+                        )}
+                    </div>
+                    <button
+                        type="button"
+                        className={styles.resetBtn}
+                        onClick={this.handleResetFonts}
+                        disabled={!selectedFont}
+                        title={intl.formatMessage({
+                            defaultMessage: 'Reset to default font',
+                            id: 'mw.fonts.resetToDefault'
+                        })}
+                    >
+                        <RotateCcw size={14} />
+                        <FormattedMessage
+                            defaultMessage="Reset"
+                            id="tw.fonts.reset"
+                        />
+                    </button>
+                </div>
 
-                <FontSection
-                    icon={Globe}
-                    title={(
+                <div
+                    className={styles.tabs}
+                    role="tablist"
+                >
+                    <button
+                        type="button"
+                        role="tab"
+                        aria-selected={activeTab === 'google'}
+                        className={classNames(styles.tab, {[styles.tabActive]: activeTab === 'google'})}
+                        data-tab="google"
+                        onClick={this.handleTabClick}
+                    >
+                        <Globe size={14} />
                         <FormattedMessage
                             defaultMessage="Google Fonts"
                             id="tw.fonts.googleFonts"
                         />
-                    )}
-                >
-                    <div className={styles.fontInputContainer}>
-                        <input
-                            type="text"
-                            className={styles.fontInput}
-                            placeholder={this.props.intl.formatMessage({
-                                defaultMessage: 'Search Google Fonts...',
-                                description: 'Placeholder text for Google Fonts search input',
-                                id: 'tw.fonts.googleFontsSearch'
-                            })}
-                            value={this.state.googleFontInput}
-                            onChange={this.handleGoogleFontInputChange}
-                            onKeyDown={this.handleGoogleInputKeyDown}
-                        />
-                    </div>
-                    {this.renderGoogleFontsList()}
-                </FontSection>
-
-                <FontSection
-                    icon={Monitor}
-                    title={(
+                    </button>
+                    <button
+                        type="button"
+                        role="tab"
+                        aria-selected={activeTab === 'local'}
+                        className={classNames(styles.tab, {[styles.tabActive]: activeTab === 'local'})}
+                        data-tab="local"
+                        onClick={this.handleTabClick}
+                    >
+                        <Monitor size={14} />
                         <FormattedMessage
                             defaultMessage="Local Fonts"
                             id="mw.fonts.localFonts"
                         />
-                    )}
-                >
-                    <div className={styles.fontInputContainer}>
-                        <input
-                            type="text"
-                            className={styles.fontInput}
-                            placeholder={this.props.intl.formatMessage({
-                                defaultMessage: 'Enter font name...',
-                                description: 'Placeholder text for local font search input',
-                                id: 'mw.fonts.systemFontSearch'
-                            })}
-                            value={this.state.systemFontInput}
-                            onChange={this.handleSystemFontInputChange}
-                            onKeyDown={this.handleSystemInputKeyDown}
+                    </button>
+                    <button
+                        type="button"
+                        role="tab"
+                        aria-selected={activeTab === 'recent'}
+                        className={classNames(styles.tab, {[styles.tabActive]: activeTab === 'recent'})}
+                        data-tab="recent"
+                        onClick={this.handleTabClick}
+                    >
+                        <History size={14} />
+                        <FormattedMessage
+                            defaultMessage="Recently used"
+                            id="tw.fonts.recentlyUsed"
                         />
-                        <button
-                            className={styles.addButton}
-                            onClick={this.addSystemFont}
-                            disabled={!this.state.systemFontInput.trim()}
-                        >
-                            <Check
-                                size={14}
-                                className={styles.inlineIcon}
-                            />
-                            <FormattedMessage
-                                defaultMessage="Use"
-                                id="mw.fonts.useLocalFont"
-                            />
-                        </button>
-                    </div>
-                    {this.renderLocalFontsManager()}
-                </FontSection>
+                    </button>
+                </div>
+
+                <div className={styles.tabPane}>
+                    {activeTab === 'google' && this.renderGoogleTab()}
+                    {activeTab === 'local' && this.renderLocalTab()}
+                    {activeTab === 'recent' && this.renderRecentTab()}
+                </div>
             </div>
         );
     }
