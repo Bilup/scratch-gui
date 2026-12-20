@@ -4,22 +4,29 @@
 .library-item {
     display: flex;
     flex-direction: column;
-    align-items: center;
+    align-items: stretch;
     justify-content: flex-start;
     position: relative;
     width: 100%;
     min-width: 0;
+    height: 100%;
     font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
     color: $text-primary;
-    background: $ui-primary;
-    border-width: 1px;
-    border-style: solid;
-    border-color: $ui-black-transparent;
-    border-radius: 12px;
-    text-align: center;
+    background: $ui-modal-inset;
+    border: 1px solid $ui-black-transparent;
+    border-radius: 14px;
+    text-align: left;
     cursor: pointer;
     overflow: hidden;
-    transition: border-color 0.15s, box-shadow 0.15s, transform 0.15s;
+    contain: layout style;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease,
+        background-color 0.15s ease;
+}
+
+.library-item:focus-visible {
+    outline: 2px solid $looks-secondary;
+    outline-offset: 2px;
+    z-index: 1;
 }
 
 .library-item-extension {
@@ -32,9 +39,17 @@
 }
 
 .library-item:hover {
-    border-color: $looks-secondary;
-    box-shadow: 0 4px 12px color-mix(in srgb, $ui-black-transparent 60%, transparent);
+    border-color: color-mix(in srgb, $looks-secondary 70%, $ui-black-transparent);
+    box-shadow: 0 6px 16px color-mix(in srgb, $ui-black-transparent 70%, transparent);
     transform: translateY(-2px);
+}
+
+.library-item.selected,
+.library-item.selected:hover {
+    border-color: $looks-secondary;
+    background: color-mix(in srgb, $looks-secondary 10%, $ui-modal-inset);
+    box-shadow: 0 0 0 1px $looks-secondary,
+        0 6px 16px color-mix(in srgb, $looks-secondary 22%, transparent);
 }
 
 .hidden {
@@ -59,36 +74,90 @@
 
 .library-item-image-container {
     position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
     width: 100%;
+    aspect-ratio: 1 / 1;
+    box-sizing: border-box;
+    overflow: hidden;
+    background: color-mix(in srgb, $text-primary 3%, transparent);
+    border-bottom: 1px solid color-mix(in srgb, $ui-black-transparent 60%, transparent);
 }
 
 .library-item-image {
+    display: block;
+    box-sizing: border-box;
     width: 100%;
-    aspect-ratio: 1 / 1;
-    height: auto;
-    object-fit: cover;
+    height: 100%;
+    max-width: 100%;
+    max-height: 100%;
+    padding: 8px;
+    object-fit: contain;
     object-position: center;
-    background: color-mix(in srgb, $text-primary 6%, $ui-primary);
+    user-select: none;
+    -webkit-user-drag: none;
 }
 
-/* Backdrop items: revert to original wider style */
-.library-item.backdrop {
-    grid-column: span 2;
+/* Backdrop items: wide 4:3 preview instead of a square tile */
+.library-item.backdrop .library-item-image-container {
+    aspect-ratio: 4 / 3;
 }
+
 .library-item.backdrop .library-item-image {
-    aspect-ratio: auto;
-    object-fit: contain;
+    padding: 0;
+    object-fit: cover;
 }
 
-/* Costume/Sprite items: show full image without cropping */
-.library-item:not(.backdrop):not(.sound) .library-item-image {
-    object-fit: contain;
+/* Sound items: compact tile with a centred speaker and subtle waveform */
+.library-item.sound .library-item-image-container {
+    aspect-ratio: 16 / 9;
+    background:
+        radial-gradient(circle at 50% 50%, color-mix(in srgb, $sound-primary 22%, transparent), transparent 64%),
+        color-mix(in srgb, $text-primary 3%, transparent);
 }
 
-/* Sound items: scale down to 80% */
-.library-item.sound {
-    transform: scale(1);
-    transform-origin: top center;
+.library-item.sound .library-item-image-container::before {
+    content: '';
+    position: absolute;
+    inset: 26% 20%;
+    border-radius: 999px;
+    background: repeating-linear-gradient(
+        90deg,
+        color-mix(in srgb, $sound-primary 32%, transparent) 0 3px,
+        transparent 3px 10px
+    );
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 25%, #000 75%, transparent);
+    mask-image: linear-gradient(90deg, transparent, #000 25%, #000 75%, transparent);
+    opacity: 0.55;
+    pointer-events: none;
+}
+
+.library-item.sound .library-item-image {
+    position: relative;
+    width: 44px;
+    height: 44px;
+    max-width: 44px;
+    max-height: 44px;
+    padding: 0;
+    object-fit: contain;
+    opacity: 0.9;
+}
+
+.library-item .library-item-play-button {
+    position: absolute;
+    top: auto;
+    right: 0.5rem;
+    bottom: 0.5rem;
+    z-index: 2;
+    width: 2rem;
+    height: 2rem;
+    background-color: $sound-primary;
+    box-shadow: 0 2px 8px color-mix(in srgb, #000 30%, transparent);
+}
+
+.library-item .library-item-play-button:hover {
+    filter: brightness(1.08);
 }
 
 .library-item-inset-image-container {
@@ -118,23 +187,33 @@
 }
 
 .library-item-name {
-    width: 100%;
+    display: flex;
+    align-items: center;
     box-sizing: border-box;
-    margin: 0;
-    padding: 12px 14px 16px;
-    text-align: left;
-    font-weight: 600;
-    font-size: 1rem;
-    color: $text-primary;
-
-    /*
-        For truncating overflowing text gracefully
-        Min-width is for a bug: https://css-tricks.com/flexbox-truncated-text
-    */
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    width: 100%;
     min-width: 0;
+    height: 2.875rem;
+    margin: 0;
+    padding: 0.3125rem 0.625rem;
+    text-align: left;
+    flex-shrink: 0;
+}
+
+.library-item-name-text {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    width: 100%;
+    min-width: 0;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    line-height: 1.3;
+    letter-spacing: 0.01em;
+    color: $text-primary;
+    text-overflow: ellipsis;
+    overflow-wrap: anywhere;
+    word-break: break-word;
 }
 
 .featured-item {
@@ -143,6 +222,14 @@
     height: auto;
     overflow: hidden;
     padding: 0;
+}
+
+.featured-item .library-item-name {
+    display: block;
+    height: auto;
+    padding: 0;
+    font-size: 1rem;
+    white-space: normal;
 }
 
 .featured-image-container {
@@ -259,21 +346,85 @@
     transform: translate(calc(-2 * $space), calc(2 * $space));
 }
 
+.select-badge {
+    position: absolute;
+    top: 0.5rem;
+    right: 0.5rem;
+    z-index: 2;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    border: 1.5px solid color-mix(in srgb, $text-primary 45%, transparent);
+    background: color-mix(in srgb, $ui-modal-background 72%, transparent);
+    color: $ui-white;
+    pointer-events: none;
+    transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
+}
+
+.library-item:hover .select-badge {
+    border-color: $looks-secondary;
+}
+
+.select-badge-checked {
+    background: $looks-secondary;
+    border-color: $looks-secondary;
+    transform: scale(1.04);
+}
+
 .favorite-container {
-    display: none;
-    background: none;
-    border: none;
-    padding: 0;
-    margin: 0;
     position: absolute;
     top: 0.5rem;
     left: 0.5rem;
+    z-index: 2;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    margin: 0;
+    border: 1px solid color-mix(in srgb, $text-primary 12%, transparent);
+    border-radius: 50%;
+    background: color-mix(in srgb, $ui-modal-background 78%, transparent);
+    cursor: pointer;
+    opacity: 0;
+    pointer-events: none;
+    transform: scale(0.9);
+    transition: opacity 0.15s ease, transform 0.15s ease, background-color 0.15s ease;
 }
+
 .favorite-icon {
-    width: 32px;
-    height: 32px;
-}
-.favorite-container.active,
-.library-item:hover .favorite-container {
     display: block;
+    width: 16px;
+    height: 16px;
+}
+
+.favorite-container:hover {
+    background: color-mix(in srgb, $ui-modal-background 95%, transparent);
+    transform: scale(1.05);
+}
+
+.favorite-container:focus-visible {
+    outline: 2px solid $looks-secondary;
+    outline-offset: 2px;
+}
+
+.favorite-container.active,
+.library-item:hover .favorite-container,
+.library-item:focus-within .favorite-container {
+    opacity: 1;
+    pointer-events: auto;
+    transform: scale(1);
+}
+
+@media (hover: none) {
+    .favorite-container {
+        opacity: 0.85;
+        pointer-events: auto;
+        transform: scale(1);
+    }
 }

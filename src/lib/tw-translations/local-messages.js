@@ -500,7 +500,22 @@ const localMessages = {
         'mw.soundEditor.level': 'Level',
         'mw.soundEditor.describe.silence': 'Replaces the audio with silence.',
         'mw.soundEditor.describe.reverse': 'Plays the audio backwards.',
-        'mw.soundEditor.describe.robot': 'Makes voices sound like a robot.'
+        'mw.soundEditor.describe.robot': 'Makes voices sound like a robot.',
+
+        // 素材库（components/library）
+        'mw.library.clearSearch': 'Clear search',
+        'mw.library.resultCount': '{count, plural, one {# item} other {# items}}',
+        'mw.library.batchSelect': 'Select multiple',
+        'mw.library.batchDone': 'Done',
+        'mw.library.selectedCount': '{count} selected',
+        'mw.library.selectAll': 'Select all',
+        'mw.library.deselectAll': 'Deselect all',
+        'mw.library.cancel': 'Cancel',
+        'mw.library.addSelected': 'Add {count}',
+        'mw.library.addSelectedNone': 'Add selected',
+        'mw.library.emptyTitle': 'No matching items',
+        'mw.library.emptyHint': 'Try a different keyword or category.',
+        'mw.library.showAll': 'View all'
 
     },
     'zh-cn': {
@@ -1114,7 +1129,22 @@ const localMessages = {
         'mw.soundEditor.level': '电平',
         'mw.soundEditor.describe.silence': '用静音替换这段音频。',
         'mw.soundEditor.describe.reverse': '把音频倒着播放。',
-        'mw.soundEditor.describe.robot': '让人声听起来像机器人。'
+        'mw.soundEditor.describe.robot': '让人声听起来像机器人。',
+
+        // 素材库（components/library）
+        'mw.library.clearSearch': '清除搜索',
+        'mw.library.resultCount': '{count, plural, other {共 # 项}}',
+        'mw.library.batchSelect': '批量选择',
+        'mw.library.batchDone': '完成',
+        'mw.library.selectedCount': '{count, plural, other {已选 # 项}}',
+        'mw.library.selectAll': '全选当前',
+        'mw.library.deselectAll': '取消全选',
+        'mw.library.cancel': '取消',
+        'mw.library.addSelected': '添加 {count} 项',
+        'mw.library.addSelectedNone': '添加所选',
+        'mw.library.emptyTitle': '没有找到匹配的素材',
+        'mw.library.emptyHint': '换个关键词或分类试试。',
+        'mw.library.showAll': '查看全部'
 
     }
 };
