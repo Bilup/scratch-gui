@@ -149,6 +149,8 @@ class LibraryItem extends React.PureComponent {
                 docsURI={this.props.docsURI}
                 samples={this.props.samples}
                 favorite={this.props.favorite}
+                selected={Boolean(this.props.selected)}
+                selectionMode={Boolean(this.props.selectionMode)}
                 onFavorite={this.handleFavorite}
                 showPlayButton={this.props.showPlayButton}
                 onBlur={this.handleBlur}
@@ -210,6 +212,8 @@ LibraryItem.propTypes = {
     onMouseEnter: PropTypes.func.isRequired,
     onMouseLeave: PropTypes.func.isRequired,
     onSelect: PropTypes.func.isRequired,
+    selected: PropTypes.bool,
+    selectionMode: PropTypes.bool,
     showPlayButton: PropTypes.bool
 };
 

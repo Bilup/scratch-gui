@@ -73,8 +73,24 @@ const getOrCreateGoogleFontLink = fontFamily => {
     return link;
 };
 
+const FETCH_TIMEOUT_MS = 4000;
+
+const fetchWithTimeout = async (url, timeoutMs = FETCH_TIMEOUT_MS) => {
+    const controller = typeof AbortController === 'undefined' ? null : new AbortController();
+    const options = {};
+    if (controller) options.signal = controller.signal;
+    const timer = setTimeout(() => {
+        if (controller) controller.abort();
+    }, timeoutMs);
+    try {
+        return await fetch(url, options);
+    } finally {
+        clearTimeout(timer);
+    }
+};
+
 const fetchGoogleFontsMetadata = async () => {
-    const response = await fetch(GOOGLE_FONTS_METADATA_URL);
+    const response = await fetchWithTimeout(GOOGLE_FONTS_METADATA_URL);
     if (!response.ok) {
         throw new Error(`Google Fonts metadata error: ${response.status}`);
     }
@@ -120,8 +136,21 @@ const loadGoogleFont = (fontFamily, weightsOrOptions) => new Promise((resolve, r
         return;
     }
 
-    link.onload = () => resolve();
-    link.onerror = () => reject(new Error(`Failed to load font: ${family}`));
+    let settled = false;
+    let timer = null;
+    const finish = (callback, value) => {
+        if (settled) return;
+        settled = true;
+        if (timer) clearTimeout(timer);
+        link.onload = null;
+        link.onerror = null;
+        callback(value);
+    };
+    timer = setTimeout(() => {
+        finish(reject, new Error(`Timed out loading font: ${family}`));
+    }, FETCH_TIMEOUT_MS);
+    link.onload = () => finish(resolve);
+    link.onerror = () => finish(reject, new Error(`Failed to load font: ${family}`));
     link.href = url;
 });
 
@@ -205,6 +234,23 @@ const isGoogleFont = async fontFamily => {
 };
 
 /**
+ * Check whether a font is in the bundled popular Google Fonts list without network access
+ * @param {string} fontFamily - font family name
+ * @returns {boolean} true if the family is in the bundled popular list
+ */
+const isPopularGoogleFont = fontFamily => {
+    const target = normalizeFamily(fontFamily).toLowerCase();
+    if (!target) return false;
+    return POPULAR_GOOGLE_FONTS.some(family => family.toLowerCase() === target);
+};
+
+/**
+ * Get the Google Fonts list synchronously if it has already been fetched
+ * @returns {Array|null} cached font list, or null when not fetched yet
+ */
+const getCachedGoogleFontsList = () => fontsCache;
+
+/**
  * Get popular Google Fonts for quick selection
  * @returns {Array<string>} Array of popular font family names
  */
@@ -227,6 +273,8 @@ export {
     getGoogleFontsList,
     searchGoogleFonts,
     isGoogleFont,
+    isPopularGoogleFont,
+    getCachedGoogleFontsList,
     getPopularGoogleFonts,
     removeGoogleFont
 };

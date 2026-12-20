@@ -22,7 +22,8 @@ class SpriteLibrary extends React.PureComponent {
     constructor (props) {
         super(props);
         bindAll(this, [
-            'handleItemSelect'
+            'handleItemSelect',
+            'handleItemsSelected'
         ]);
         this.state = {
             data: getSpriteLibrary()
@@ -42,6 +43,14 @@ class SpriteLibrary extends React.PureComponent {
             this.props.onActivateBlocksTab();
         });
     }
+    async handleItemsSelected (items) {
+        for (const item of items) {
+            const sprite = {...item};
+            randomizeSpritePosition(sprite);
+            await this.props.vm.addSprite(JSON.stringify(sprite));
+        }
+        this.props.onActivateBlocksTab();
+    }
     render () {
         return (
             <LibraryComponent
@@ -51,6 +60,7 @@ class SpriteLibrary extends React.PureComponent {
                 title={this.props.intl.formatMessage(messages.libraryTitle)}
                 removedTrademarks
                 onItemSelected={this.handleItemSelect}
+                onItemsSelected={this.handleItemsSelected}
                 onRequestClose={this.props.onRequestClose}
             />
         );

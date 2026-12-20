@@ -1,6 +1,7 @@
 import {FormattedMessage, intlShape, defineMessages} from 'react-intl';
 import PropTypes from 'prop-types';
 import React from 'react';
+import {Check} from 'lucide-react';
 
 import Box from '../box/box.jsx';
 import PlayButton from '../../containers/play-button.jsx';
@@ -47,15 +48,17 @@ class LibraryItemComponent extends React.PureComponent {
         );
         const favorite = (
             <button
+                aria-pressed={Boolean(this.props.favorite)}
                 className={classNames(styles.favoriteContainer, {[styles.active]: this.props.favorite})}
+                title={favoriteMessage}
+                type="button"
                 onClick={this.props.onFavorite}
             >
                 <img
                     src={this.props.favorite ? favoriteActiveIcon : favoriteInactiveIcon}
                     className={styles.favoriteIcon}
                     draggable={false}
-                    alt={favoriteMessage}
-                    title={favoriteMessage}
+                    alt=""
                 />
             </button>
         );
@@ -225,11 +228,15 @@ class LibraryItemComponent extends React.PureComponent {
                     styles.libraryItem, {
                         [styles.hidden]: this.props.hidden,
                         [styles.backdrop]: this.props.isBackdrop,
-                        [styles.sound]: this.props.isSound
+                        [styles.sound]: this.props.isSound,
+                        [styles.selectionMode]: this.props.selectionMode,
+                        [styles.selected]: this.props.selectionMode && this.props.selected
                     }
                 )}
                 role="button"
                 tabIndex="0"
+                title={typeof this.props.name === 'string' ? this.props.name : null}
+                aria-pressed={this.props.selectionMode ? Boolean(this.props.selected) : null}
                 onBlur={this.props.onBlur}
                 onClick={this.props.onClick}
                 onFocus={this.props.onFocus}
@@ -251,16 +258,35 @@ class LibraryItemComponent extends React.PureComponent {
                             draggable={false}
                         />
                     </Box>
+                    {this.props.showPlayButton ? (
+                        <PlayButton
+                            className={styles.libraryItemPlayButton}
+                            isPlaying={this.props.isPlaying}
+                            onPlay={this.props.onPlay}
+                            onStop={this.props.onStop}
+                        />
+                    ) : null}
                 </Box>
-                <span className={styles.libraryItemName}>{this.props.name}</span>
-                {this.props.showPlayButton ? (
-                    <PlayButton
-                        isPlaying={this.props.isPlaying}
-                        onPlay={this.props.onPlay}
-                        onStop={this.props.onStop}
-                    />
+                <div className={styles.libraryItemName}>
+                    <span className={styles.libraryItemNameText}>
+                        {this.props.name}
+                    </span>
+                </div>
+                {this.props.selectionMode ? (
+                    <span
+                        aria-hidden="true"
+                        className={classNames(styles.selectBadge, {
+                            [styles.selectBadgeChecked]: this.props.selected
+                        })}
+                    >
+                        {this.props.selected ? (
+                            <Check
+                                size={14}
+                                strokeWidth={3}
+                            />
+                        ) : null}
+                    </span>
                 ) : null}
-
                 {favorite}
             </Box>
         );
@@ -310,11 +336,15 @@ LibraryItemComponent.propTypes = {
     onMouseLeave: PropTypes.func.isRequired,
     onPlay: PropTypes.func.isRequired,
     onStop: PropTypes.func.isRequired,
+    selected: PropTypes.bool,
+    selectionMode: PropTypes.bool,
     showPlayButton: PropTypes.bool
 };
 
 LibraryItemComponent.defaultProps = {
     disabled: false,
+    selected: false,
+    selectionMode: false,
     showPlayButton: false
 };
 

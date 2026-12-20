@@ -18,6 +18,19 @@ const setCurrentFontStyleEl = element => {
 };
 
 /**
+ * Normalize a stored font entry to a single font family name.
+ * Older versions could store a full CSS font stack (e.g. `"Font", sans-serif`),
+ * which produces invalid CSS when wrapped in quotes again.
+ * @param {string} value - stored font entry
+ * @returns {string} the first family name without quotes
+ */
+const normalizeFontFamilyName = value => {
+    if (typeof value !== 'string') return '';
+    const first = value.split(',')[0].trim();
+    return first.replace(/^["']+|["']+$/g, '').trim();
+};
+
+/**
  * Apply theme fonts to the document
  * @param {object} fonts - The fonts object from theme
  * @param {Array} fonts.google - Array of Google Font names
@@ -35,9 +48,11 @@ const applyThemeFonts = async fonts => {
         setCurrentFontStyleEl(null);
     }
 
-    // Load Google Fonts first
+    // Load Google Fonts first; failures fall back to the system fonts instead of blocking the theme
     if (fonts?.google?.length) {
-        await Promise.all(fonts.google.map(fontName => loadGoogleFont(fontName, ['400', '700'])));
+        await Promise.all(fonts.google.map(fontName =>
+            loadGoogleFont(fontName, ['400', '700']).catch(() => {})
+        ));
     }
 
     // Create CSS for theme fonts
@@ -45,12 +60,18 @@ const applyThemeFonts = async fonts => {
     
     // Add Google Fonts first (they have priority)
     if (fonts?.google?.length) {
-        fontStack.push(...fonts.google.map(font => `"${font}"`));
+        fontStack.push(...fonts.google
+            .map(normalizeFontFamilyName)
+            .filter(Boolean)
+            .map(font => `"${font}"`));
     }
     
     // Add system fonts
     if (fonts?.system?.length) {
-        fontStack.push(...fonts.system.map(font => `"${font}"`));
+        fontStack.push(...fonts.system
+            .map(normalizeFontFamilyName)
+            .filter(Boolean)
+            .map(font => `"${font}"`));
     }
     
     // Add fallback fonts
@@ -138,11 +159,17 @@ const getFontFamilyString = fonts => {
     const fontStack = [];
     
     if (fonts.google?.length) {
-        fontStack.push(...fonts.google.map(font => `"${font}"`));
+        fontStack.push(...fonts.google
+            .map(normalizeFontFamilyName)
+            .filter(Boolean)
+            .map(font => `"${font}"`));
     }
     
     if (fonts.system?.length) {
-        fontStack.push(...fonts.system.map(font => `"${font}"`));
+        fontStack.push(...fonts.system
+            .map(normalizeFontFamilyName)
+            .filter(Boolean)
+            .map(font => `"${font}"`));
     }
     
     fontStack.push(...DEFAULT_FALLBACK_STACK);
@@ -153,5 +180,6 @@ const getFontFamilyString = fonts => {
 export {
     applyThemeFonts,
     removeThemeFonts,
-    getFontFamilyString
+    getFontFamilyString,
+    normalizeFontFamilyName
 };

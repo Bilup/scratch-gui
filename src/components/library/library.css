@@ -16,54 +16,176 @@
     display: flex;
     flex-direction: column;
     overflow: hidden;
+    background: $ui-modal-background;
 }
 
-.search-row {
+.toolbar {
     flex-shrink: 0;
     display: flex;
     align-items: center;
+    gap: 10px;
+    padding: 16px 20px 12px;
+}
+
+.search-row {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    align-items: center;
     gap: 8px;
-    margin: 16px;
-    padding: 10px 14px;
-    background: $ui-primary;
+    padding: 9px 12px;
+    background: $ui-modal-inset;
     border: 1px solid $ui-black-transparent;
     border-radius: 10px;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+}
+
+.search-row:focus-within {
+    border-color: color-mix(in srgb, $looks-secondary 65%, transparent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, $looks-secondary 16%, transparent);
 }
 
 .search-icon {
     flex-shrink: 0;
-    color: color-mix(in srgb, $text-primary 55%, transparent);
+    color: color-mix(in srgb, $text-primary 50%, transparent);
 }
 
 .search {
-    flex-grow: 1;
+    flex: 1 1 auto;
+    min-width: 0;
     border: none;
     outline: none;
     background: transparent;
     color: $text-primary;
+    font: inherit;
     font-size: 0.875rem;
+    line-height: 1.4;
+}
+
+.search::placeholder {
+    color: color-mix(in srgb, $text-primary 45%, transparent);
+}
+
+.search-clear {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    background: color-mix(in srgb, $text-primary 12%, transparent);
+    color: color-mix(in srgb, $text-primary 70%, transparent);
+    cursor: pointer;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.search-clear:hover {
+    background: color-mix(in srgb, $text-primary 20%, transparent);
+    color: $text-primary;
+}
+
+.result-count {
+    flex-shrink: 0;
+    font-size: 0.75rem;
+    font-weight: 500;
+    color: color-mix(in srgb, $text-primary 55%, transparent);
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+.batch-toggle {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 9px 12px;
+    border: 1px solid $ui-black-transparent;
+    border-radius: 10px;
+    background: $ui-modal-inset;
+    color: $text-primary;
+    font: inherit;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    line-height: 1.2;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.batch-toggle:hover {
+    border-color: color-mix(in srgb, $looks-secondary 55%, $ui-black-transparent);
+    background: color-mix(in srgb, $looks-secondary 8%, $ui-modal-inset);
+}
+
+.batch-toggle:focus-visible {
+    outline: 2px solid $looks-secondary;
+    outline-offset: 2px;
+}
+
+.batch-toggle-active {
+    border-color: color-mix(in srgb, $looks-secondary 70%, transparent);
+    background: color-mix(in srgb, $looks-secondary 18%, $ui-modal-inset);
+    color: color-mix(in srgb, $looks-secondary 55%, $text-primary);
+}
+
+.batch-toggle-active:hover {
+    background: color-mix(in srgb, $looks-secondary 24%, $ui-modal-inset);
 }
 
 .library-scroll {
     flex: 1 1 auto;
     min-height: 0;
+    box-sizing: border-box;
     overflow-y: auto;
     overscroll-behavior: contain;
-    padding: 0 16px 16px;
+    padding: 2px 20px 20px;
     width: 100%;
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, $text-primary 22%, transparent) transparent;
+}
+
+.library-scroll::-webkit-scrollbar {
+    width: 8px;
+}
+
+.library-scroll::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.library-scroll::-webkit-scrollbar-thumb {
+    background: color-mix(in srgb, $text-primary 18%, transparent);
+    border-radius: 4px;
+    border: 2px solid transparent;
+    background-clip: content-box;
+}
+
+.library-scroll::-webkit-scrollbar-thumb:hover {
+    background: color-mix(in srgb, $text-primary 30%, transparent);
+    border: 2px solid transparent;
+    background-clip: content-box;
 }
 
 .library-scroll-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
-    gap: 12px;
+    grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
+    gap: 10px;
     align-content: start;
     align-items: stretch;
     width: 100%;
+    box-sizing: border-box;
 }
 
-.library-scroll-grid.withFilterBar {
-    /* scroll handled by parent .library-scroll */
+.grid-backdrop {
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 12px;
+}
+
+.grid-sound {
+    grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
+    gap: 10px;
 }
 
 /* Make separator span full grid width */
@@ -71,18 +193,216 @@
     grid-column: 1 / -1;
 }
 
-/* Ensure the wrapper constrains the content properly */
-.library-wrapper {
-    height: 100%;
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
+.sentinel {
+    grid-column: 1 / -1;
+    height: 1px;
 }
 
 .spinner-wrapper {
     width: 100%;
-    height: 100%;
+    min-height: 240px;
     display: flex;
     align-items: center;
     justify-content: center;
+}
+
+.empty-state {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 260px;
+    padding: 56px 16px;
+    text-align: center;
+    color: color-mix(in srgb, $text-primary 65%, transparent);
+}
+
+.empty-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 56px;
+    height: 56px;
+    margin-bottom: 4px;
+    border-radius: 50%;
+    background: $ui-modal-inset;
+    border: 1px solid $ui-black-transparent;
+    color: color-mix(in srgb, $text-primary 45%, transparent);
+}
+
+.empty-title {
+    font-size: 0.9375rem;
+    font-weight: 600;
+    color: $text-primary;
+}
+
+.empty-hint {
+    font-size: 0.8125rem;
+    color: color-mix(in srgb, $text-primary 55%, transparent);
+}
+
+.empty-action {
+    margin-top: 10px;
+    padding: 8px 14px;
+    border: 1px solid $ui-black-transparent;
+    border-radius: 8px;
+    background: $ui-modal-inset;
+    color: $text-primary;
+    font: inherit;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.empty-action:hover {
+    border-color: color-mix(in srgb, $looks-secondary 60%, transparent);
+    background: color-mix(in srgb, $looks-secondary 10%, $ui-modal-inset);
+}
+
+.batch-bar {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 20px;
+    border-top: 1px solid $ui-black-transparent;
+    background: color-mix(in srgb, $ui-modal-background 92%, $ui-primary);
+    box-shadow: 0 -6px 18px color-mix(in srgb, $ui-black-transparent 30%, transparent);
+    animation: batch-bar-in 0.16s ease-out;
+}
+
+@keyframes batch-bar-in {
+    from {
+        opacity: 0;
+        transform: translateY(6px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.batch-info {
+    flex-shrink: 0;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: $text-primary;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+.batch-link {
+    flex-shrink: 0;
+    padding: 4px 6px;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: color-mix(in srgb, $looks-secondary 70%, $text-primary);
+    font: inherit;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.batch-link:hover {
+    background: color-mix(in srgb, $looks-secondary 12%, transparent);
+}
+
+.batch-actions {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.batch-cancel {
+    padding: 8px 14px;
+    border: 1px solid $ui-black-transparent;
+    border-radius: 8px;
+    background: transparent;
+    color: $text-primary;
+    font: inherit;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.batch-cancel:hover {
+    background: $ui-modal-inset;
+    border-color: color-mix(in srgb, $text-primary 22%, transparent);
+}
+
+.batch-confirm {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 14px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background: $looks-secondary;
+    color: $ui-white;
+    font: inherit;
+    font-size: 0.8125rem;
+    font-weight: 700;
+    white-space: nowrap;
+    cursor: pointer;
+    box-shadow: 0 2px 8px color-mix(in srgb, $looks-secondary 35%, transparent);
+    transition: filter 0.15s ease, transform 0.15s ease, opacity 0.15s ease;
+}
+
+.batch-confirm:hover:not(:disabled) {
+    filter: brightness(1.08);
+    transform: translateY(-1px);
+}
+
+.batch-confirm:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+    box-shadow: none;
+}
+
+.batch-toggle:focus-visible,
+.batch-link:focus-visible,
+.batch-cancel:focus-visible,
+.batch-confirm:focus-visible,
+.empty-action:focus-visible,
+.search-clear:focus-visible {
+    outline: 2px solid $looks-secondary;
+    outline-offset: 2px;
+}
+
+@media (max-width: 640px) {
+    .toolbar {
+        flex-wrap: wrap;
+    }
+
+    .search-row {
+        flex-basis: 100%;
+    }
+
+    .result-count {
+        display: none;
+    }
+
+    .batch-toggle {
+        margin-left: auto;
+    }
+
+    .library-scroll-grid {
+        grid-template-columns: repeat(auto-fill, minmax(108px, 1fr));
+        gap: 10px;
+    }
+
+    .grid-backdrop {
+        grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+    }
+
+    .grid-sound {
+        grid-template-columns: repeat(auto-fill, minmax(126px, 1fr));
+    }
 }

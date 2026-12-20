@@ -17,11 +17,20 @@ const messages = defineMessages({
 });
 
 
+const makeVmCostume = item => ({
+    name: item.name,
+    rotationCenterX: item.rotationCenterX,
+    rotationCenterY: item.rotationCenterY,
+    bitmapResolution: item.bitmapResolution,
+    skinId: null
+});
+
 class CostumeLibrary extends React.PureComponent {
     constructor (props) {
         super(props);
         bindAll(this, [
-            'handleItemSelected'
+            'handleItemSelected',
+            'handleItemsSelected'
         ]);
         this.state = {
             data: getCostumeLibrary()
@@ -35,14 +44,13 @@ class CostumeLibrary extends React.PureComponent {
         }
     }
     handleItemSelected (item) {
-        const vmCostume = {
-            name: item.name,
-            rotationCenterX: item.rotationCenterX,
-            rotationCenterY: item.rotationCenterY,
-            bitmapResolution: item.bitmapResolution,
-            skinId: null
-        };
-        this.props.vm.addCostumeFromLibrary(item.md5ext, vmCostume);
+        this.props.vm.addCostumeFromLibrary(item.md5ext, makeVmCostume(item));
+    }
+    async handleItemsSelected (items) {
+        for (const item of items) {
+            // eslint-disable-next-line no-await-in-loop
+            await this.props.vm.addCostumeFromLibrary(item.md5ext, makeVmCostume(item));
+        }
     }
     render () {
         return (
@@ -53,6 +61,7 @@ class CostumeLibrary extends React.PureComponent {
                 title={this.props.intl.formatMessage(messages.libraryTitle)}
                 removedTrademarks
                 onItemSelected={this.handleItemSelected}
+                onItemsSelected={this.handleItemsSelected}
                 onRequestClose={this.props.onRequestClose}
             />
         );
