@@ -1,4 +1,5 @@
 import {BLOCKS_CUSTOM, Theme, ACCENT_DEFAULT, GUI_DEFAULT, BLOCKS_THREE, MENUBAR_ALIGN_DEFAULT} from './index.js';
+import {normalizeFontFamilyName} from './fonts.js';
 import {getItem as getStorageItem} from '../utils/safe-storage.js';
 import {customThemeManager, CustomTheme} from './custom-themes.js';
 import {applyGuiColors} from './guiHelpers.js';
@@ -9,6 +10,26 @@ const PREFERS_HIGH_CONTRAST_QUERY = matchMedia('(prefers-contrast: more)');
 const PREFERS_DARK_QUERY = matchMedia('(prefers-color-scheme: dark)');
 
 const STORAGE_KEY = 'tw:theme';
+
+const sanitizeFontList = (list, limit = Infinity) => {
+    if (!Array.isArray(list)) return [];
+    const seen = new Set();
+    const result = [];
+    for (const item of list) {
+        const family = normalizeFontFamilyName(item);
+        const key = family.toLowerCase();
+        if (!family || seen.has(key)) continue;
+        seen.add(key);
+        result.push(family);
+    }
+    return limit === Infinity ? result : result.slice(-limit);
+};
+
+const sanitizeStoredFonts = fonts => ({
+    system: sanitizeFontList(fonts && fonts.system),
+    google: sanitizeFontList(fonts && fonts.google),
+    history: sanitizeFontList(fonts && fonts.history, 10)
+});
 
 /**
  * @returns {Theme} detected theme
@@ -129,7 +150,7 @@ const detectTheme = () => {
             parsed.blocks || systemPreferences.blocks,
             parsed.menuBarAlign || systemPreferences.menuBarAlign,
             wallpaper,
-            parsed.fonts || {system: [], google: [], history: []},
+            sanitizeStoredFonts(parsed.fonts),
             null,
             {...storedAppearance, ...legacyAppearance, ...(parsed.appearance || {})}
         );

@@ -17,11 +17,20 @@ const messages = defineMessages({
 });
 
 
+const makeVmBackdrop = item => ({
+    name: item.name,
+    rotationCenterX: item.rotationCenterX,
+    rotationCenterY: item.rotationCenterY,
+    bitmapResolution: item.bitmapResolution,
+    skinId: null
+});
+
 class BackdropLibrary extends React.Component {
     constructor (props) {
         super(props);
         bindAll(this, [
-            'handleItemSelect'
+            'handleItemSelect',
+            'handleItemsSelected'
         ]);
         this.state = {
             data: getBackdropLibrary()
@@ -35,15 +44,14 @@ class BackdropLibrary extends React.Component {
         }
     }
     handleItemSelect (item) {
-        const vmBackdrop = {
-            name: item.name,
-            rotationCenterX: item.rotationCenterX,
-            rotationCenterY: item.rotationCenterY,
-            bitmapResolution: item.bitmapResolution,
-            skinId: null
-        };
         // Do not switch to stage, just add the backdrop
-        this.props.vm.addBackdrop(item.md5ext, vmBackdrop);
+        this.props.vm.addBackdrop(item.md5ext, makeVmBackdrop(item));
+    }
+    async handleItemsSelected (items) {
+        for (const item of items) {
+            // eslint-disable-next-line no-await-in-loop
+            await this.props.vm.addBackdrop(item.md5ext, makeVmBackdrop(item));
+        }
     }
     render () {
         return (
@@ -53,6 +61,7 @@ class BackdropLibrary extends React.Component {
                 tags={backdropTags}
                 title={this.props.intl.formatMessage(messages.libraryTitle)}
                 onItemSelected={this.handleItemSelect}
+                onItemsSelected={this.handleItemsSelected}
                 onRequestClose={this.props.onRequestClose}
             />
         );

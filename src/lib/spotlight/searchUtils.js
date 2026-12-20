@@ -10,6 +10,7 @@ import {
     makeCustomBlockCallInstance
 } from './vmHelpers.js';
 import {evaluateMath, tryUnitConversion} from './mathUtils.js';
+import {buildExpressionBlock} from './expressionBlocks.js';
 import {recentRank, RECENTS_MAX} from './recents.js';
 
 const normalize = value => `${value || ''}`.normalize('NFKD')
@@ -118,7 +119,10 @@ const buildEmptyState = (blockList, querier, actions, recents, msg) => {
  * @param {function(string): string} msg The translations used for section titles.
  * @returns {object} Search results and computed value metadata
  */
-const performSearch = (searchValue, querier, blockTypes, vm, previewLimit, searchMode = 'everything', extras = {}, msg = k => k) => {
+const performSearch = (
+    searchValue, querier, blockTypes, vm, previewLimit,
+    searchMode = 'everything', extras = {}, msg = k => k
+) => {
     const query = normalize(searchValue);
     const blockList = [];
     const {actions = [], docs = [], recents = []} = extras;
@@ -232,6 +236,9 @@ const performSearch = (searchValue, querier, blockTypes, vm, previewLimit, searc
         appendSection(blockList, msg('/middle-click-popup/docs'), docsResults.slice(0, entityLimit));
     }
 
+    const mathResult = evaluateMath(searchValue);
+    const conversionResult = mathResult === null ? tryUnitConversion(searchValue) : null;
+
     const blocks = queryResults.map((queryResult, index) => ({
         queryResult,
         index,
@@ -244,10 +251,17 @@ const performSearch = (searchValue, querier, blockTypes, vm, previewLimit, searc
             autocompleteFactory: endOnly => result.queryResult.toText(endOnly),
             score: result.score
         }));
-    appendSection(blockList, msg('/middle-click-popup/blocks'), blocks);
 
-    const mathResult = evaluateMath(searchValue);
-    const conversionResult = mathResult === null ? tryUnitConversion(searchValue) : null;
+    // 算式：除了弹窗顶部的 `= 结果`，再在结果区放一块对应的运算积木，点一下 / 回车就能插进工作区。
+    const expressionBlock = mathResult === null ? null : buildExpressionBlock(searchValue, blockTypes);
+    if (expressionBlock) {
+        blocks.unshift({
+            block: expressionBlock,
+            autocompleteFactory: null,
+            isExpression: true
+        });
+    }
+    appendSection(blockList, msg('/middle-click-popup/blocks'), blocks);
 
     return {
         blockList,

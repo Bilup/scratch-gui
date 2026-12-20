@@ -1050,10 +1050,10 @@ const TARGET_CSS = {
         }
         /* 新版造型卡片 / 声音行（asset-panel 列表）的底板：
            新列表把悬停/选中底板画在 .sprite-selector-item 自身（.card / .row 的
-           :hover 与 .is-selected），而不是旧版角色的 .sprite-info 上。上面那条
-           “统一透明 + glass-card” 是按旧结构写的，会把新列表的底板一起抹掉：
-           开启毛玻璃后选中行没有任何底色，完全看不出选中了哪一项。
-           这里按新列表语义补回来：常态透明，悬停用淡玻璃，选中用品牌色半透明底板。 */
+           :hover 与 .is-selected），而不是旧版角色的 .sprite-info 上；常态透明。
+           选中底色必须走 --fg-brand-pct，跟随毛玻璃设置里的浓度/不透明度档位；
+           写死 33% 会让这块不随主题设置变化（用户反馈：造型卡片/声音行配色
+           不受毛玻璃主题限制）。 */
         [class*="sprite-selector-item_card"]:hover,
         [class*="sprite-selector-item_row"]:hover {
             background-color: var(--fg-hover) !important;
@@ -1061,8 +1061,12 @@ const TARGET_CSS = {
         }
         [class*="sprite-selector-item_card"][class*="sprite-selector-item_is-selected"],
         [class*="sprite-selector-item_row"][class*="sprite-selector-item_is-selected"] {
-            background-color: color-mix(in srgb, var(--looks-secondary, #855cd6) 33%, transparent) !important;
-            background: color-mix(in srgb, var(--looks-secondary, #855cd6) 33%, transparent) !important;
+            background-color: color-mix(
+                in srgb, var(--looks-secondary, #4c97ff) var(--fg-brand-pct), transparent
+            ) !important;
+            background: color-mix(
+                in srgb, var(--looks-secondary, #4c97ff) var(--fg-brand-pct), transparent
+            ) !important;
         }
         /* 角色列表底部的"添加角色"大按钮：按钮控件，铺 $looks-secondary —
            按 [U] 组统一处理（见下）。 */
@@ -1166,7 +1170,9 @@ const TARGET_CSS = {
         [class*="modal-content"], .modal-window-content, .addon-window-content [class*="asset-panel_add-button"],
         [class*="modal-content"], .modal-window-content, .addon-window-content [class*="backpack_more"],
         [class*="modal-content"], .modal-window-content, .addon-window-content [class*="close-button_small"],
-        [class*="modal-content"], .modal-window-content, .addon-window-content [class*="delete-button_delete-button-visible"],
+        /* 删除圆钮（造型卡片 / 声音行里的可见态）：不在 modal 内时同样要走品牌玻璃，
+           不能只在 [class*="modal-content"] 前缀下限定——素材面板是完全独立的非弹窗区域。 */
+        [class*="delete-button_delete-button-visible"],
         [class*="modal-content"], .modal-window-content, .addon-window-content [class*="sprite-selector-item_sprite-info"],
         [class*="modal-content"], .modal-window-content, .addon-window-content [class*="sound-editor_round-button"],
         [class*="modal-content"], .modal-window-content, .addon-window-content [class*="context-menu_menu-item"]:hover,
@@ -1658,6 +1664,51 @@ const TARGET_CSS = {
         svg.blocklyFlyout > path.blocklyFlyoutBackground,
         svg.blocklyFlyout > rect.blocklyFlyoutBackground {
             fill: transparent !important;
+        }
+
+/* [Z] 变量管理器窗口（src/components/variable-manager，CSS Module 类名前缀
+       variable-manager_，连字符保留）。此前只覆盖了旧插件 .mw-vm，本组件三处仍是实色：
+         · .buttonPrimary → $looks-secondary 实心品牌色（"新建数据"按钮）
+           → 按 [U-1] 的规则改成品牌色混透的玻璃
+         · .search（label 外壳）→ $ui-primary，里面 input 本身透明，实色来自外壳
+         · .sidebarRefresh → $ui-primary，hover $ui-tertiary
+           → 两处统一铺 cardGlass / hover 用 --fg-hover
+         · .mistwarpSelect → SelectMenu 触发器底色由 CSS 变量 --bg-raised 驱动
+           （菜单面 / hover 用 --bg-card），这里覆盖变量而不是直接打触发器类名 */
+        [class*="variable-manager_buttonPrimary_"] {
+            background-color: color-mix(in srgb, var(--looks-secondary) var(--fg-brand-pct), transparent) !important;
+            background: color-mix(in srgb, var(--looks-secondary) var(--fg-brand-pct), transparent) !important;
+        }
+        [class*="variable-manager_buttonPrimary_"]:hover:not(:disabled) {
+            background-color: color-mix(
+                in srgb, var(--looks-secondary) var(--fg-brand-pct-hover), transparent
+            ) !important;
+            background: color-mix(
+                in srgb, var(--looks-secondary) var(--fg-brand-pct-hover), transparent
+            ) !important;
+        }
+        [class*="variable-manager_search_"] {
+            background-color: var(--fg-glass-card) !important;
+            background: var(--fg-glass-card) !important;
+        }
+        /* 搜索框内的 input 会被 [H] 的 input:not([type]) 再铺一层 cardGlass，
+           和外壳叠成两层（中间比边框深一圈）。外壳已承载底色，输入框保持透明。
+           .addon-window-content + 属性类名的 (0,2,1) 与 [H] 打平，靠本文件靠后取胜。 */
+        .addon-window-content [class*="variable-manager_search_"] input {
+            background-color: transparent !important;
+            background: transparent !important;
+        }
+        [class*="variable-manager_sidebar-refresh_"] {
+            background-color: var(--fg-glass-card) !important;
+            background: var(--fg-glass-card) !important;
+        }
+        [class*="variable-manager_sidebar-refresh_"]:hover {
+            background-color: var(--fg-hover) !important;
+            background: var(--fg-hover) !important;
+        }
+        [class*="variable-manager_mistwarp-select_"] {
+            --bg-raised: var(--fg-glass-card) !important;
+            --bg-card: var(--fg-glass) !important;
         }`,
     "alert": 
 `

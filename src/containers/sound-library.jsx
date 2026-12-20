@@ -42,6 +42,7 @@ class SoundLibrary extends React.PureComponent {
         super(props);
         bindAll(this, [
             'handleItemSelected',
+            'handleItemsSelected',
             'handleItemMouseEnter',
             'handleItemMouseLeave',
             'onStop',
@@ -184,18 +185,30 @@ class SoundLibrary extends React.PureComponent {
         this.stopPlayingSound();
     }
     handleItemSelected (soundItem) {
-        const vmSound = {
+        const vmSound = this.makeVmSound(soundItem);
+        this.props.vm.addSound(vmSound).then(() => {
+            if (this.props.onNewSound) {
+                this.props.onNewSound();
+            }
+        });
+    }
+    async handleItemsSelected (soundItems) {
+        for (const soundItem of soundItems) {
+            // eslint-disable-next-line no-await-in-loop
+            await this.props.vm.addSound(this.makeVmSound(soundItem));
+        }
+        if (this.props.onNewSound) {
+            this.props.onNewSound();
+        }
+    }
+    makeVmSound (soundItem) {
+        return {
             format: soundItem.format,
             md5: soundItem._md5,
             rate: soundItem.rate,
             sampleCount: soundItem.sampleCount,
             name: soundItem.name
         };
-        this.props.vm.addSound(vmSound).then(() => {
-            if (this.props.onNewSound) {
-                this.props.onNewSound();
-            }
-        });
     }
     render () {
         return (
@@ -209,6 +222,7 @@ class SoundLibrary extends React.PureComponent {
                 onItemMouseEnter={this.handleItemMouseEnter}
                 onItemMouseLeave={this.handleItemMouseLeave}
                 onItemSelected={this.handleItemSelected}
+                onItemsSelected={this.handleItemsSelected}
                 onRequestClose={this.props.onRequestClose}
             />
         );

@@ -1,7 +1,9 @@
 import React from 'react';
 import PropTypes from 'prop-types';
-import {injectIntl, intlShape, defineMessages, FormattedMessage} from 'react-intl';
+import {defineMessages, injectIntl, intlShape, FormattedMessage} from 'react-intl';
 import bindAll from 'lodash.bindall';
+import classNames from 'classnames';
+import {ArrowLeft, FileUp} from 'lucide-react';
 import styles from './fonts-modal.css';
 import LoadTemporaryFont from './load-temporary-font.jsx';
 import FontName from './font-name.jsx';
@@ -10,6 +12,11 @@ import FontFallback from './font-fallback.jsx';
 import AddButton from './add-button.jsx';
 
 const messages = defineMessages({
+    back: {
+        defaultMessage: 'Back',
+        description: 'Tooltip for the back button in the font picker',
+        id: 'mw.fonts.back'
+    },
     error: {
         defaultMessage: 'Failed to read font file: {error}',
         description: 'Part of font management modal. Appears when a font from a local file could not be read.',
@@ -114,6 +121,7 @@ class AddCustomFont extends React.Component {
                 true
             );
             this.props.fontManager.addCustomFont(this.state.name, this.state.fallback, asset);
+            if (this.props.onAdded) this.props.onAdded(this.state.name);
             this.props.onClose();
         };
         fr.onerror = () => {
@@ -130,57 +138,135 @@ class AddCustomFont extends React.Component {
     }
 
     render () {
+        const {intl} = this.props;
+        const {file, name, loading} = this.state;
+
         return (
-            <React.Fragment>
-                <p>
-                    <FormattedMessage
-                        defaultMessage="Select a font file from your computer:"
-                        description="Part of font management modal."
-                        id="tw.fonts.custom.file"
-                    />
-                </p>
+            <div className={styles.pane}>
+                <div className={styles.paneHeader}>
+                    <button
+                        type="button"
+                        className={styles.backBtn}
+                        onClick={this.props.onClose}
+                        title={intl.formatMessage(messages.back)}
+                        aria-label={intl.formatMessage(messages.back)}
+                    >
+                        <ArrowLeft size={16} />
+                    </button>
+                    <span className={styles.paneTitle}>
+                        <FormattedMessage
+                            defaultMessage="Add font from a file"
+                            id="tw.fonts.custom1"
+                        />
+                    </span>
+                </div>
 
-                <input
-                    type="file"
-                    onChange={this.handleChangeFile}
-                    className={styles.fileInput}
-                    accept={FONT_FORMATS.map(ext => `.${ext}`).join(',')}
-                    readOnly={this.state.loading}
-                />
-
-                {this.state.file && (
-                    <React.Fragment>
-                        <p>
+                <div className={styles.paneBody}>
+                    <div className={styles.field}>
+                        <label
+                            className={styles.fieldLabel}
+                            htmlFor="mw-fonts-custom-file"
+                        >
                             <FormattedMessage
-                                defaultMessage="Give the font a name:"
+                                defaultMessage="Select a font file from your computer:"
                                 description="Part of font management modal."
-                                id="tw.fonts.custom.name"
+                                id="tw.fonts.custom.file"
                             />
-                        </p>
+                        </label>
+                        <label className={styles.filePicker}>
+                            <input
+                                type="file"
+                                id="mw-fonts-custom-file"
+                                onChange={this.handleChangeFile}
+                                className={styles.fileInputHidden}
+                                accept={FONT_FORMATS.map(ext => `.${ext}`).join(',')}
+                                disabled={loading}
+                            />
+                            <span className={styles.filePickerIcon}>
+                                <FileUp size={18} />
+                            </span>
+                            <span
+                                className={classNames(styles.filePickerName, {
+                                    [styles.filePickerPlaceholder]: !file
+                                })}
+                            >
+                                {file ? file.name : (
+                                    <FormattedMessage
+                                        defaultMessage="No file selected"
+                                        id="mw.fonts.noFile"
+                                    />
+                                )}
+                            </span>
+                            <span className={styles.filePickerAction}>
+                                <FormattedMessage
+                                    defaultMessage="Choose file"
+                                    id="mw.fonts.chooseFile"
+                                />
+                            </span>
+                        </label>
+                        <div className={styles.fieldHint}>
+                            <FormattedMessage
+                                defaultMessage="Supported formats: {formats}"
+                                description="Supported font file formats"
+                                id="mw.fonts.supportedFormats"
+                                values={{formats: FONT_FORMATS.map(ext => `.${ext}`).join(', ')}}
+                            />
+                        </div>
+                    </div>
 
-                        <FontName
-                            name={this.state.name}
-                            onChange={this.handleChangeName}
-                            fontManager={this.props.fontManager}
-                            isCustom
+                    {file && (
+                        <React.Fragment>
+                            <div className={styles.field}>
+                                <label
+                                    className={styles.fieldLabel}
+                                    htmlFor="mw-fonts-custom-name"
+                                >
+                                    <FormattedMessage
+                                        defaultMessage="Give the font a name:"
+                                        description="Part of font management modal."
+                                        id="tw.fonts.custom.name"
+                                    />
+                                </label>
+                                <FontName
+                                    id="mw-fonts-custom-name"
+                                    name={name}
+                                    onChange={this.handleChangeName}
+                                    fontManager={this.props.fontManager}
+                                    isCustom
+                                />
+                            </div>
+
+                            <div className={styles.previewSection}>
+                                <LoadTemporaryFont url={this.state.url}>{family => (
+                                    <FontPlayground family={`${family}, ${this.state.fallback}`} />
+                                )}</LoadTemporaryFont>
+
+                                <FontFallback
+                                    fallback={this.state.fallback}
+                                    onChange={this.handleChangeFallback}
+                                />
+                            </div>
+                        </React.Fragment>
+                    )}
+                </div>
+
+                <div className={styles.paneFooter}>
+                    <button
+                        type="button"
+                        className={styles.buttonSecondary}
+                        onClick={this.props.onClose}
+                    >
+                        <FormattedMessage
+                            defaultMessage="Cancel"
+                            id="mw.fonts.cancel"
                         />
-
-                        <LoadTemporaryFont url={this.state.url}>{family => (
-                            <FontPlayground family={`${family}, ${this.state.fallback}`} />
-                        )}</LoadTemporaryFont>
-
-                        <FontFallback
-                            fallback={this.state.fallback}
-                            onChange={this.handleChangeFallback}
-                        />
-                    </React.Fragment>
-                )}
-
-                <AddButton
-                    onClick={this.handleFinish}
-                    disabled={!this.state.file || !this.state.name || this.state.loading}
-                />
-            </React.Fragment>
+                    </button>
+                    <AddButton
+                        onClick={this.handleFinish}
+                        disabled={!file || !name || loading}
+                    />
+                </div>
+            </div>
         );
     }
 }
@@ -194,6 +280,7 @@ AddCustomFont.propTypes = {
             storage: PropTypes.any
         })
     }),
+    onAdded: PropTypes.func,
     onClose: PropTypes.func.isRequired
 };
 
