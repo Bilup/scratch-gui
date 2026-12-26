@@ -3,9 +3,54 @@
 
 /* eslint-disable */
 
+import {createContextMenuIconElement, iconForAddonMessage} from "../lib/context-menu-icons";
+
 let initialized = false;
 let hasDynamicContextMenu = false;
 let contextMenus = [];
+
+const getFiber = (tab, element) => {
+  const key = tab.traps.getInternalKey(element);
+  return key ? element[key] : null;
+};
+
+// Walk up the React fiber chain and return the first class component instance
+// whose props satisfy predicate. Component structure above a trigger differs
+// between versions (wrapper elements, function components), so a fixed number
+// of `.return` hops is not reliable anymore.
+const findInstance = (fiber, predicate) => {
+  while (fiber) {
+    const instance = fiber.stateNode;
+    if (instance && instance.props && predicate(instance)) return instance;
+    fiber = fiber.return;
+  }
+  return null;
+};
+
+// The context menu is rendered either inline inside the trigger (old layout)
+// or through a portal directly under <body> (components/context-menu usage in
+// SpriteSelectorItem). In the latter case fall back to finding the portaled
+// <nav> that belongs to this trigger.
+const findContextMenuElement = (tab, ctxTarget) => {
+  const trigger = findInstance(
+    getFiber(tab, ctxTarget),
+    (node) => typeof node.handleContextClick === "function" && typeof node.props.id === "string"
+  );
+  if (!trigger) return null;
+  const menuId = trigger.props.id;
+  const candidates = document.querySelectorAll("body > nav.react-contextmenu");
+  for (const candidate of candidates) {
+    if (candidate.dataset && candidate.dataset.contextMenuId === menuId) return candidate;
+  }
+  for (const candidate of candidates) {
+    const menu = findInstance(
+      getFiber(tab, candidate),
+      (node) => typeof node.getMenuPosition === "function" && node.props.id === menuId
+    );
+    if (menu) return candidate;
+  }
+  return null;
+};
 
 const onReactContextMenu = function (e) {
   if (!e.target) return;
@@ -32,16 +77,17 @@ const onReactContextMenu = function (e) {
     extra.itemId = props.id;
     extra.targetId = props.targetId;
     type = `monitor_${props.mode}`;
-  } else if (ctxTarget[this.traps.getInternalKey(ctxTarget)]?.return?.return?.return?.stateNode?.props?.dragType) {
-    // SpriteSelectorItem which despite its name is used for costumes, sounds, backpacked script etc
-    const props = ctxTarget[this.traps.getInternalKey(ctxTarget)].return.return.return.stateNode.props;
-    type = props.dragType.toLowerCase();
-    extra.name = props.name;
-    extra.itemId = props.id;
-    extra.index = props.index;
   } else {
-    return;
+    // SpriteSelectorItem which despite its name is used for costumes, sounds, backpacked script etc
+    const item = findInstance(getFiber(this, ctxTarget), (node) => typeof node.props.dragType === "string");
+    if (!item) return;
+    type = item.props.dragType.toLowerCase();
+    extra.name = item.props.name;
+    extra.itemId = item.props.id;
+    extra.index = item.props.index;
+    if (!ctxMenu) ctxMenu = findContextMenuElement(this, ctxTarget);
   }
+  if (!ctxMenu) return;
   const ctx = {
     menuItem: ctxMenu,
     target: ctxTarget,
@@ -64,11 +110,15 @@ const onReactContextMenu = function (e) {
     itemElem.className = this.scratchClass(...classes, {
       others: ["react-contextmenu-item", "sa-ctx-menu", item.className || ""],
     });
+    const icon = createContextMenuIconElement(iconForAddonMessage(item.label) || "default");
+    if (icon) itemElem.append(icon);
     const label = document.createElement("span");
     label.textContent = item.label;
     itemElem.append(label);
     this.displayNoneWhileDisabled(itemElem, {
-      display: "block",
+      // 菜单项靠 .menu-item 的 flex 布局让图标与文字对齐；写成 block 会把 svg/span
+      // 退化成行内排布，丢掉 gap 并错位，与原生 React 菜单项不一致。
+      display: "flex",
     });
 
     itemElem.addEventListener("click", (e) => {

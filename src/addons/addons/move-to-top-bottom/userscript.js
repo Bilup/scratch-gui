@@ -1,6 +1,14 @@
 export default async ({ addon, console, msg }) => {
   const types = ["sound", "costume"];
 
+  // 菜单触发器按钮和列表容器之间现在多了一层项容器 div，固定层数会数错；
+  // 直接找列表容器（造型/声音列表）里的项数。
+  const getItemCount = (ctx) => {
+    const list = ctx.target.closest('[class*="selector_list-area"]');
+    if (list) return list.children.length;
+    return ctx.target.parentNode.parentNode.childElementCount;
+  };
+
   addon.tab.createEditorContextMenu(
     (ctx) => {
       const target = addon.tab.traps.vm.editingTarget;
@@ -42,7 +50,7 @@ export default async ({ addon, console, msg }) => {
       position: "assetContextMenuAfterExport",
       order: 2,
       label: msg("bottom"),
-      condition: (ctx) => ctx.index !== ctx.target.parentNode.parentNode.childElementCount - 1,
+      condition: (ctx) => ctx.index !== getItemCount(ctx) - 1,
     }
   );
 };

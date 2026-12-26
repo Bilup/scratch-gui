@@ -711,13 +711,31 @@ export default async function ({ addon, console, msg }) {
   };
 
   await addon.tab.scratchClassReady();
+
+  // SpriteSelectorItem 的触发器和它的类组件之间可能隔着包装元素/函数组件，
+  // 固定层数的 .return 会取不到实例，所以沿 React fiber 向上找带 dragType 的那一层。
+  const getSpriteSelectorItemInstance = (element) => {
+    const key = addon.tab.traps.getInternalKey(element);
+    let fiber = key ? element[key] : null;
+    while (fiber) {
+      const instance = fiber.stateNode;
+      if (instance && instance.props && typeof instance.props.dragType === "string") {
+        return instance;
+      }
+      fiber = fiber.return;
+    }
+    return null;
+  };
+
   addon.tab.createEditorContextMenu((ctxType, ctx) => {
     if (ctxType !== "sprite" && ctxType !== "costume" && ctxType !== "sound") return;
-    const component = ctx.target[addon.tab.traps.getInternalKey(ctx.target)].return.return.return.stateNode;
+    const component = getSpriteSelectorItemInstance(ctx.target);
+    if (!component) return;
     const data = getItemData(component.props);
     if (!data) return;
     if (typeof data.folder === "string") {
       ctx.target.setAttribute("sa-folders-context-type", "folder");
+      if (ctx.menuItem) ctx.menuItem.setAttribute("sa-folders-context-type", "folder");
 
       const renameItems = (newName) => {
         const isOpen = isFolderOpen(component, data.folder);
@@ -791,6 +809,7 @@ export default async function ({ addon, console, msg }) {
       ];
     } else {
       ctx.target.setAttribute("sa-folders-context-type", "asset");
+      if (ctx.menuItem) ctx.menuItem.setAttribute("sa-folders-context-type", "asset");
       const setFolder = (folder) => {
         if (component.props.dragType === "SPRITE") {
           const target = vm.runtime.getTargetById(component.props.id);

@@ -67,5 +67,6 @@
 }
 
 .menu-item-danger:hover {
-    background: $error-primary;
+    /* 删除项 hover 也跟随主题色（原 $error-primary 橙色与界面不协调） */
+    background: $looks-secondary;
 }
