@@ -38,6 +38,13 @@ const StyledContextMenu = ({id, ...props}) => {
     const menuRef = useRef(null);
     const visibleRef = useRef(false);
 
+    // 菜单可能通过 portal 挂到 document.body（不在触发器内部），addon 注入菜单项时
+    // 需要凭 id 找到对应 <nav>，这里把 id 落到 DOM 上方便匹配。
+    useEffect(() => {
+        const nav = getMenuElement(menuRef.current);
+        if (nav) nav.setAttribute('data-context-menu-id', id);
+    }, [id]);
+
     useEffect(() => {
         const isThisMenu = event => {
             const detail = event && event.detail;

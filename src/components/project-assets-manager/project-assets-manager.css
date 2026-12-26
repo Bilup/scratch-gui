@@ -669,7 +669,7 @@
 }
 
 .menu-item-danger:hover {
-    background: $error-primary;
+    background: $looks-secondary;
     color: $ui-white;
 }
 

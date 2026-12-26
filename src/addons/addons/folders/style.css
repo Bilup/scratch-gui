@@ -4,6 +4,8 @@
   text-overflow: ellipsis;
 }
 
-[sa-folders-context-type="folder"] .react-contextmenu > :not(.sa-ctx-menu) {
+/* 菜单可能 portal 到 document.body（不在触发元素内部），所以属性也直接打在 <nav> 上 */
+[sa-folders-context-type="folder"] .react-contextmenu > :not(.sa-ctx-menu),
+.react-contextmenu[sa-folders-context-type="folder"] > :not(.sa-ctx-menu) {
   display: none;
 }

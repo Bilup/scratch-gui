@@ -176,7 +176,16 @@ const addonMessageIcons = {
     'blocks2image/export_selected_to_PNG': 'exportImage',
     'dev-inspector/inspect-block': 'inspect',
     'swap-local-global/to-global': 'global',
-    'swap-local-global/to-local': 'local'
+    'swap-local-global/to-local': 'local',
+    // 编辑器内右键菜单（tab.createEditorContextMenu）注入的项
+    'move-to-top-bottom/top': 'moveToTop',
+    'move-to-top-bottom/bottom': 'moveToBottom',
+    'folders/create-folder': 'createFolder',
+    'folders/add-to-folder': 'addToFolder',
+    'folders/remove-from-folder': 'removeFromFolder',
+    'folders/rename-folder': 'rename',
+    'folders/remove-folder': 'removeFolder',
+    'copy-reporter/copy-value': 'copy'
 };
 
 const resolveContextMenuIcon = icon => {
