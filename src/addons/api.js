@@ -764,6 +764,9 @@ class AddonRunner {
         }
         let translation = addonMessages[namespacedKey];
         if (!translation) {
+            translation = CustomPlugins.getMessage(this.id, key, language);
+        }
+        if (!translation) {
             return namespacedKey;
         }
         if (handler) {
@@ -783,7 +786,7 @@ class AddonRunner {
     }
 
     getResource (path) {
-        const withoutSlash = path.substring(1);
+        const withoutSlash = path.startsWith('/') ? path.substring(1) : path;
         const url = this.resources[withoutSlash];
         if (typeof url !== 'string') {
             throw new Error(`Unknown asset: ${path}`);
@@ -797,7 +800,9 @@ class AddonRunner {
     }
 
     updateCssVariables () {
-        const addonId = kebabCaseToCamelCase(this.id);
+        const addonId = this.manifest && typeof this.manifest._cssVarPrefix === 'string' &&
+            this.manifest._cssVarPrefix ?
+            this.manifest._cssVarPrefix : kebabCaseToCamelCase(this.id);
 
         if (this.manifest.settings) {
             for (const setting of this.manifest.settings) {
@@ -963,7 +968,16 @@ class AddonRunner {
                     continue;
                 }
                 const fn = this.resources[userscript.url];
-                fn(this.publicAPI);
+                try {
+                    const result = fn(this.publicAPI);
+                    if (result && typeof result.catch === 'function') {
+                        result.catch(err => {
+                            console.error(`[Addons] Error in addon "${this.id}" userscript ${userscript.url}:`, err);
+                        });
+                    }
+                } catch (err) {
+                    console.error(`[Addons] Error in addon "${this.id}" userscript ${userscript.url}:`, err);
+                }
             }
         }
 
@@ -974,7 +988,12 @@ AddonRunner.instances = [];
 
 const runAddon = addonId => {
     const runner = new AddonRunner(addonId);
-    runner.run();
+    return runner.run().catch(err => {
+        // 启动失败的实例无法响应动态开关，移除后允许重新切换重试
+        const index = AddonRunner.instances.indexOf(runner);
+        if (index !== -1) AddonRunner.instances.splice(index, 1);
+        console.error(`[Addons] Failed to run addon "${addonId}":`, err);
+    });
 };
 
 SettingsStore.addEventListener('addon-changed', e => {
@@ -1009,4 +1028,6 @@ const boot = async () => {
         runAddon(id);
     }
 };
-boot();
+boot().catch(err => {
+    console.error('[Addons] Failed to boot addons:', err);
+});

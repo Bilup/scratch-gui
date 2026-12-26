@@ -403,12 +403,28 @@ class SettingsStore extends EventTargetShim {
         throw new Error(`Unknown preset: ${presetId}`);
     }
 
+    // 删除自定义插件时清掉其残留的开关/设置，避免 tw:addons 里留下孤儿数据
+    forgetAddon (addonId) {
+        if (Object.prototype.hasOwnProperty.call(this.store, addonId)) {
+            delete this.store[addonId];
+            this.saveToLocalStorage();
+        }
+    }
+
     resetAllAddons () {
         for (const addon of Object.keys(addons)) {
             this.resetAddon(addon, true);
         }
+        // 保留自定义插件的开关/设置，只清零内置插件
+        const customStorage = {};
+        for (const id of CustomPlugins.getIds()) {
+            if (this.store[id]) customStorage[id] = this.store[id];
+        }
         // In case resetAddon missed some properties, do a hard reset on storage.
         this.store = this.createEmptyStore();
+        for (const id of Object.keys(customStorage)) {
+            this.store[id] = customStorage[id];
+        }
         this.saveToLocalStorage();
     }
 
@@ -447,7 +463,12 @@ class SettingsStore extends EventTargetShim {
             },
             addons: {}
         };
-        for (const [addonId, manifest] of Object.entries(addons)) {
+        const allAddons = Object.entries(addons);
+        for (const id of CustomPlugins.getIds()) {
+            const manifest = CustomPlugins.getManifest(id);
+            if (manifest) allAddons.push([id, manifest]);
+        }
+        for (const [addonId, manifest] of allAddons) {
             const enabled = this.getAddonEnabled(addonId);
             const settings = {};
             if (manifest.settings) {
@@ -465,7 +486,9 @@ class SettingsStore extends EventTargetShim {
 
     import (data) {
         for (const [addonId, value] of Object.entries(data.addons)) {
-            if (!Object.prototype.hasOwnProperty.call(addons, addonId)) {
+            const isKnownAddon = Object.prototype.hasOwnProperty.call(addons, addonId) ||
+                CustomPlugins.isCustom(addonId);
+            if (!isKnownAddon) {
                 continue;
             }
             const {enabled, settings} = value;
@@ -494,19 +517,19 @@ class SettingsStore extends EventTargetShim {
         // 内置插件 + 自定义插件一起比对（自定义插件是懒创建的，不在 oldStore 里，需单独遍历）
         const allAddonIds = [...Object.keys(oldStore), ...CustomPlugins.getIds()];
         for (const addonId of allAddonIds) {
-            // 跳过已被删除的自定义插件
-            if (!addons[addonId] && !CustomPlugins.isCustom(addonId)) {
-                continue;
-            }
-            // 自定义插件已从登记处删除：清理本窗口残留状态、通知停止运行实例并跳过
-            if (CustomPlugins.isCustom(addonId) && !CustomPlugins.getManifest(addonId)) {
-                delete this.store[addonId];
-                this.dispatchEvent(new CustomEvent('addon-changed', {
-                    detail: {addonId, dynamicEnable: false, dynamicDisable: true}
-                }));
-                continue;
-            }
             const oldSettings = oldStore[addonId];
+            const isKnownAddon = Object.prototype.hasOwnProperty.call(addons, addonId) ||
+                CustomPlugins.isCustom(addonId);
+            if (!isKnownAddon) {
+                // 自定义插件已被其他窗口删除：清理本窗口残留状态，并通知停止运行实例
+                if (oldSettings) {
+                    delete this.store[addonId];
+                    this.dispatchEvent(new CustomEvent('addon-changed', {
+                        detail: {addonId, dynamicEnable: false, dynamicDisable: true}
+                    }));
+                }
+                continue;
+            }
             const newSettings = newStore[addonId];
             if (!newSettings || typeof newSettings !== 'object') {
                 continue;
@@ -516,7 +539,8 @@ class SettingsStore extends EventTargetShim {
                 // Dynamic enable is always supported.
                 const dynamicEnable = !(oldSettings && oldSettings.enabled) && newSettings.enabled;
                 // Dynamic disable requires addon support.
-                const dynamicDisable = !!manifest.dynamicDisable && (oldSettings && oldSettings.enabled) && !newSettings.enabled;
+                const dynamicDisable = !!manifest.dynamicDisable &&
+                    (oldSettings && oldSettings.enabled) && !newSettings.enabled;
                 // Clone to avoid pass-by-reference issues
                 this.store[addonId] = JSON.parse(JSON.stringify(newSettings));
                 this.dispatchEvent(new CustomEvent('addon-changed', {
