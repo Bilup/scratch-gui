@@ -28,6 +28,56 @@ export default async function ({ addon, console, msg }) {
     return el;
   };
 
+  // Build a "- value +" stepper like the onion skinning controls.
+  // The zoom controls' classes are applied in controlsLoop, which gives the
+  // stepper the exact same appearance as the paint editor's zoom buttons.
+  const createStepper = (input) => {
+    const container = createGroup();
+    container.classList.add("sa-resize-stepper");
+
+    const decrementButton = createButton();
+    decrementButton.appendChild(createButtonImage("decrement"));
+
+    const valueButton = createButton();
+    valueButton.classList.add("sa-resize-stepper-value");
+    valueButton.appendChild(input);
+
+    const incrementButton = createButton();
+    incrementButton.appendChild(createButtonImage("increment"));
+
+    container.append(decrementButton, valueButton, incrementButton);
+    return { container, decrementButton, incrementButton };
+  };
+
+  // Read a positive step size from the addon settings, falling back when unset.
+  const getStep = (id, fallback) => {
+    const value = +addon.settings.get(id);
+    return Number.isFinite(value) && value > 0 ? value : fallback;
+  };
+
+  // Hook up the +/- buttons. Writes the new value and fires an input event so
+  // the existing debounced handlers take care of applying it.
+  const wireStepper = (stepper, input, { min, max, wrap, step }) => {
+    const applyDelta = (delta) => {
+      let current = parseFloat(input.value);
+      if (!Number.isFinite(current)) current = 0;
+      let next = current + delta;
+      if (wrap) {
+        next = normalizeDirection(next);
+      } else {
+        if (min !== undefined && next < min) next = min;
+        if (max !== undefined && next > max) next = max;
+      }
+      next = toPrecision(next);
+      if (next === toPrecision(current)) return;
+      input.value = next;
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    };
+
+    stepper.decrementButton.addEventListener("click", () => applyDelta(-step()));
+    stepper.incrementButton.addEventListener("click", () => applyDelta(step()));
+  };
+
   const controlsGroup = createGroup();
   addon.tab.displayNoneWhileDisabled(controlsGroup, { display: "flex" });
 
@@ -78,7 +128,8 @@ export default async function ({ addon, console, msg }) {
   widthInput.min = "1";
   widthInput.step = "0.001";
   widthInput.value = "100";
-  widthContainer.appendChild(widthInput);
+  const widthStepper = createStepper(widthInput);
+  widthContainer.appendChild(widthStepper.container);
   settingsPage.appendChild(widthContainer);
 
   // Height input
@@ -94,7 +145,8 @@ export default async function ({ addon, console, msg }) {
   heightInput.min = "1";
   heightInput.step = "0.001";
   heightInput.value = "100";
-  heightContainer.appendChild(heightInput);
+  const heightStepper = createStepper(heightInput);
+  heightContainer.appendChild(heightStepper.container);
   settingsPage.appendChild(heightContainer);
 
   // Constrain proportions checkbox
@@ -133,7 +185,8 @@ export default async function ({ addon, console, msg }) {
   xInput.type = "number";
   xInput.step = "0.001";
   xInput.value = "0";
-  xContainer.appendChild(xInput);
+  const xStepper = createStepper(xInput);
+  xContainer.appendChild(xStepper.container);
   settingsPage.appendChild(xContainer);
 
   // Y input
@@ -148,7 +201,8 @@ export default async function ({ addon, console, msg }) {
   yInput.type = "number";
   yInput.step = "0.001";
   yInput.value = "0";
-  yContainer.appendChild(yInput);
+  const yStepper = createStepper(yInput);
+  yContainer.appendChild(yStepper.container);
   settingsPage.appendChild(yContainer);
 
   // Direction input (Scratch direction: 0 = right, 90 = up, counterclockwise positive, range -180..180)
@@ -165,7 +219,8 @@ export default async function ({ addon, console, msg }) {
   directionInput.max = "180";
   directionInput.step = "0.001";
   directionInput.value = "0";
-  directionContainer.appendChild(directionInput);
+  const directionStepper = createStepper(directionInput);
+  directionContainer.appendChild(directionStepper.container);
   settingsPage.appendChild(directionContainer);
 
   // Toggle button
@@ -377,28 +432,27 @@ export default async function ({ addon, console, msg }) {
   };
 
   // Immediate resize on input change
-  const onDimensionChange = () => {
+  const onDimensionChange = (changedField) => {
     if (constrainCheckbox.checked && originalAspectRatio > 0) {
-      // Determine which field was changed by checking which one doesn't match the constrained value
       const w = parseFloat(widthInput.value);
       const h = parseFloat(heightInput.value);
       if (isNaN(w) || isNaN(h) || w <= 0 || h <= 0) return;
-      const expectedH = toPrecision(w / originalAspectRatio);
-      const expectedW = toPrecision(h * originalAspectRatio);
-      // If width changed, constrain height; if height changed, constrain width
-      if (h !== expectedH && w === toPrecision(expectedW)) {
-        // height changed, so constrain width
-        widthInput.value = expectedW;
-      } else if (w !== expectedW && h === toPrecision(expectedH)) {
+      if (changedField === "width") {
         // width changed, so constrain height
-        heightInput.value = expectedH;
+        heightInput.value = toPrecision(w / originalAspectRatio);
+      } else if (changedField === "height") {
+        // height changed, so constrain width
+        widthInput.value = toPrecision(h * originalAspectRatio);
       }
     }
     scheduleResize();
   };
 
-  widthInput.addEventListener("input", onDimensionChange);
-  heightInput.addEventListener("input", onDimensionChange);
+  widthInput.addEventListener("input", () => onDimensionChange("width"));
+  heightInput.addEventListener("input", () => onDimensionChange("height"));
+
+  wireStepper(widthStepper, widthInput, { min: 1, step: () => getStep("widthStep", 10) });
+  wireStepper(heightStepper, heightInput, { min: 1, step: () => getStep("widthStep", 10) });
 
   // Debounced position move execution
   let moveTimer = null;
@@ -478,6 +532,9 @@ export default async function ({ addon, console, msg }) {
 
   xInput.addEventListener("input", scheduleMove);
   yInput.addEventListener("input", scheduleMove);
+
+  wireStepper(xStepper, xInput, { step: () => getStep("positionStep", 10) });
+  wireStepper(yStepper, yInput, { step: () => getStep("positionStep", 10) });
 
   // Debounced direction (rotation) execution
   let directionTimer = null;
@@ -568,6 +625,11 @@ export default async function ({ addon, console, msg }) {
       doRotate();
       directionTimer = null;
     }, 50);
+  });
+
+  wireStepper(directionStepper, directionInput, {
+    wrap: true,
+    step: () => getStep("directionStep", 15),
   });
 
   // Update visibility when selection changes
