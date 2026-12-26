@@ -19,6 +19,32 @@ const manifest = {
       "url": "style.css"
     }
   ],
+  "settings": [
+    {
+      "id": "widthStep",
+      "name": "Width/height step",
+      "type": "integer",
+      "default": 10,
+      "min": 1,
+      "max": 10000
+    },
+    {
+      "id": "positionStep",
+      "name": "Position step",
+      "type": "integer",
+      "default": 10,
+      "min": 1,
+      "max": 10000
+    },
+    {
+      "id": "directionStep",
+      "name": "Direction step",
+      "type": "integer",
+      "default": 15,
+      "min": 1,
+      "max": 180
+    }
+  ],
   "tags": ["new","recommended"],
   "dynamicDisable": true,
   "enabledByDefault": true
