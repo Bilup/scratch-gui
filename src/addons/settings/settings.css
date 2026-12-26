@@ -45,14 +45,17 @@ a:active, a:focus {
 
 .section {
     max-width: 1280px;
+    width: 100%;
     margin: auto;
+    box-sizing: border-box;
 }
 
 .header {
     position: relative;
-    padding: 8px 20px;
+    padding: 10px 20px;
     background-color: $ui-secondary;
     box-shadow: 0 2px 5px $shadow;
+    z-index: 2;
 }
 @media (max-width: 700px) {
     .header {
@@ -64,6 +67,24 @@ a:active, a:focus {
     display: flex;
     flex-direction: row;
     align-items: center;
+    gap: 10px;
+}
+
+.header-title {
+    display: flex;
+    align-items: center;
+    flex: 0 0 auto;
+    margin-right: 4px;
+    font-size: 16px;
+    font-weight: bold;
+    white-space: nowrap;
+}
+.header-title-icon {
+    width: 18px;
+    height: 18px;
+    margin-right: 8px;
+    filter: $filter-icon-black;
+    opacity: 0.8;
 }
 
 .button {
@@ -90,28 +111,35 @@ a:active, a:focus {
 
 .search-container {
     display: flex;
+    align-items: center;
+    flex: 0 1 320px;
+    min-width: 160px;
     background-color: $ui-secondary;
     border: 1px solid $ui-black-transparent;
-    border-radius: 4px;
+    border-radius: 6px;
 }
 .search-container:focus-within {
     box-shadow: 0 0 0 3px $looks-transparent;
 }
 .search-input {
     color: inherit;
-    width: 150px;
-    height: 16px;
-    padding: 10px 0 10px 15px;
+    flex: 1 1 auto;
+    width: 100%;
+    min-width: 0;
+    height: 36px;
+    padding: 0 0 0 15px;
     border: none;
     outline: none;
     background-color: transparent;
     font-size: 14px;
+    box-sizing: border-box;
 }
 /* legacy edge */
 .search-input::-ms-clear {
     display: none;
 }
 .search-button {
+    flex: 0 0 36px;
     height: 36px;
     width: 36px;
     border: none;
@@ -133,9 +161,9 @@ a:active, a:focus {
     color: inherit !important; /* override <a> colors */
     height: 36px;
     box-sizing: border-box;
-    border-radius: 4px;
+    border-radius: 6px;
     padding: 0 12px;
-    margin-left: 10px;
+    margin-left: auto;
     font-size: 12px;
     outline: none;
     display: flex;
@@ -154,7 +182,7 @@ a:active, a:focus {
 .addons {
     overflow-y: auto;
     overflow-x: hidden;
-    padding: 10px 20px;
+    padding: 0 20px 28px;
     height: 100%;
 }
 @media (max-width: 700px) {
@@ -164,15 +192,93 @@ a:active, a:focus {
     }
 }
 
+/* 页面主体：左侧筛选栏 + 右侧插件列表 */
+.layout {
+    display: flex;
+    align-items: flex-start;
+    gap: 20px;
+}
+.sidebar {
+    flex: 0 0 220px;
+    align-self: flex-start;
+    position: sticky;
+    top: 0;
+    max-height: calc(100vh - 28px);
+    overflow-y: auto;
+    overflow-x: hidden;
+}
+.content {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+.sidebar .tag-filter {
+    display: block;
+    margin: 0;
+    padding: 14px;
+}
+.sidebar .tag-filter-label {
+    display: block;
+    margin: 0 0 10px;
+    padding-top: 0;
+}
+@media (max-width: 760px) {
+    .layout {
+        display: block;
+    }
+    .sidebar {
+        position: static;
+        width: auto;
+        max-height: none;
+        overflow: visible;
+        margin-bottom: 16px;
+    }
+    .sidebar .tag-filter {
+        display: flex;
+        align-items: flex-start;
+        gap: 14px;
+        padding: 12px 14px;
+    }
+    .sidebar .tag-filter-label {
+        margin: 0;
+        padding-top: 5px;
+    }
+    .sidebar-actions {
+        flex-direction: row;
+        flex-wrap: wrap;
+        margin-top: 10px;
+        padding: 12px 14px;
+    }
+    .sidebar-actions-label {
+        width: 100%;
+    }
+    .sidebar-actions .button {
+        flex: 1 1 auto;
+    }
+}
+
 .addon-group {
-    margin: 0 0 10px 0;
+    margin: 0 0 14px 0;
+}
+.addon-group:last-child {
+    margin-bottom: 0;
 }
 .addon-group-name {
-    background: none;
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: $page-background;
     border: none;
     width: 100%;
+    padding: 8px 4px;
+    border-radius: 6px;
+    font-size: 15px;
+    font-weight: bold;
     display: flex;
     align-items: center;
+    transition: background 0.2s ease;
+}
+.addon-group-name:hover {
+    background: $ui-secondary;
 }
 .addon-group-name::after {
     margin-left: 16px;
@@ -184,8 +290,9 @@ a:active, a:focus {
 .addon-group-expand-container {
     margin-right: 8px;
     border-radius: 5px;
-    width: 24px;
-    height: 24px;
+    width: 22px;
+    height: 22px;
+    flex: 0 0 22px;
 }
 .addon-group-name:hover .addon-group-expand-container {
     background: $ui-black-transparent;
@@ -202,22 +309,28 @@ a:active, a:focus {
 .addon {
     box-shadow: 0 2px 5px $shadow;
     border: 1px solid $ui-black-transparent;
-    border-radius: 5px;
+    border-radius: 6px;
     margin: 10px 0 10px 0;
     font-size: 14px;
+    transition: 0.2s ease;
+    transition-property: box-shadow, border-color;
+}
+.addon:hover {
+    box-shadow: 0 3px 9px $shadow;
 }
 .addon-dirty {
     background-color: $ui-tertiary;
 }
 
 .addon-header {
-    padding: 0 10px;
-    height: 50px;
+    padding: 8px 14px;
+    min-height: 50px;
     display: flex;
     align-items: center;
 }
 
 .extension-image {
+    flex: 0 0 16px;
     height: 16px;
     width: 16px;
     margin-right: 8px;
@@ -228,21 +341,30 @@ a:active, a:focus {
     cursor: pointer;
     display: flex;
     align-items: center;
+    flex: 0 1 auto;
+    min-width: 0;
     white-space: nowrap;
 }
 .addon-switch {
     margin-right: 8px;
 }
 .addon-title-text {
-
+    flex: 0 1 auto;
+    min-width: 60px;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
 }
 .addon-id {
     margin-left: 10px;
 }
 
+/* 描述最后参与伸缩，空间不足时优先收起，避免挤占标题与标签 */
 .inline-description {
-    opacity: 0.7;
+    flex: 1 1 0;
     margin-left: 10px;
+    opacity: 0.7;
+    min-width: 0;
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
@@ -250,9 +372,11 @@ a:active, a:focus {
 
 .addon-operations {
     margin-left: auto;
-    padding-left: 4px;
+    padding-left: 8px;
     display: flex;
     align-items: center;
+    gap: 2px;
+    flex: 0 0 auto;
 }
 
 .reset-button {
@@ -317,6 +441,11 @@ a:active, a:focus {
 .tag-container {
     display: flex;
     align-items: center;
+    flex: 0 1 auto;
+    flex-wrap: wrap;
+    row-gap: 4px;
+    min-width: 0;
+    max-width: 100%;
 }
 .tag {
     border-radius: 4px;
@@ -368,21 +497,27 @@ a:active, a:focus {
 
 /* Tag Filter Styles */
 .tag-filter {
-    margin: 20px 0;
-    padding: 15px;
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+    margin: 16px 0;
+    padding: 12px 14px;
     background: $ui-secondary;
     border-radius: 8px;
     border: 1px solid $ui-black-transparent;
 }
 
 .tag-filter-label {
-    display: block;
+    flex: 0 0 auto;
+    padding-top: 5px;
     font-weight: bold;
-    margin-bottom: 10px;
+    font-size: 13px;
     color: $text-primary;
 }
 
 .tag-list {
+    flex: 1;
+    min-width: 0;
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
@@ -393,7 +528,7 @@ a:active, a:focus {
     background: $ui-tertiary;
     border: 1px solid $ui-black-transparent;
     color: $text-primary;
-    padding: 6px 12px;
+    padding: 5px 11px;
     border-radius: 20px;
     font-size: 12px;
     font-weight: 500;
@@ -450,8 +585,14 @@ a:active, a:focus {
 
 @media (max-width: 550px) {
     .tag-filter {
+        flex-direction: column;
+        gap: 8px;
         margin: 15px 0;
         padding: 10px;
+    }
+
+    .tag-filter-label {
+        padding-top: 0;
     }
     
     .tag-button {
@@ -470,30 +611,34 @@ a:active, a:focus {
 }
 
 .addon-details {
-    padding: 0 20px;
-    margin-bottom: 10px;
+    padding: 0 18px 14px;
+    margin-bottom: 0;
 }
 
 .credit-container {
-
+    margin-top: 8px;
+    font-size: 13px;
+    opacity: 0.85;
 }
 .credit-title {
     padding-right: 5px;
+    opacity: 0.7;
 }
 .credit {
 
 }
 
 .description {
-
+    line-height: 1.55;
+    overflow-wrap: anywhere;
 }
 
 .notice {
     color: black;
-    padding: 10px;
+    padding: 10px 12px;
     border-radius: 5px;
     font-weight: bold;
-    margin: 10px 0;
+    margin: 12px 0 0;
     display: flex;
     align-items: center;
     background: rgba(154, 212, 207, 0.7);
@@ -506,7 +651,7 @@ a:active, a:focus {
 }
 
 .setting-container {
-    margin-top: 10px;
+    margin-top: 12px;
     display: flex;
     flex-direction: row;
     flex-wrap: wrap;
@@ -625,6 +770,8 @@ a:active, a:focus {
 
 .footer {
     opacity: 0.8;
+    font-size: 12px;
+    padding-bottom: 8px;
 }
 
 .unsupported-container {
@@ -639,12 +786,25 @@ a:active, a:focus {
     cursor: pointer;
 }
 
-.footer-buttons {
-    margin-bottom: 10px;
+.sidebar-actions {
     display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 14px;
+    padding: 14px;
+    background: $ui-secondary;
+    border: 1px solid $ui-black-transparent;
+    border-radius: 8px;
 }
-.footer-buttons > .button {
-    margin-right: 10px;
+.sidebar-actions-label {
+    font-weight: bold;
+    font-size: 13px;
+    color: $text-primary;
+}
+.sidebar-actions .button {
+    height: 34px;
+    padding: 0 12px;
+    justify-content: center;
 }
 .reset-all-button {
 
@@ -663,83 +823,214 @@ a:active, a:focus {
 
 .dirty-outer {
     display: flex;
-    position: absolute;
-    top: calc(100% - 8px);
-    left: 0;
-    width: calc(100% - 20px);
-    margin-left: 10px;
-    z-index: 10;
+    width: 100%;
+    max-width: 1280px;
+    margin: 8px auto 0;
     justify-content: center;
     animation: dirty-appear 0.2s ease;
-    pointer-events: none;
 }
 .dirty-inner {
-    padding: 8px;
+    width: 100%;
+    box-sizing: border-box;
+    padding: 8px 12px;
     background: $ui-tertiary;
-    box-shadow: 0 2px 5px $shadow;
-    border-radius: 4px;
-    pointer-events: auto;
+    border: 1px solid $ui-black-transparent;
+    border-radius: 6px;
     display: flex;
     align-items: center;
-    text-align: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+    font-size: 13px;
+    text-align: left;
 }
 
 .dirty-button {
-    margin-left: 6px;
+    flex: 0 0 auto;
+    margin-left: auto;
+    height: 30px;
+    padding: 0 12px;
 }
 
 @keyframes dirty-appear {
     from {
-        transform: translateY(-100%);
+        opacity: 0;
+        transform: translateY(-4px);
     }
     to {
+        opacity: 1;
         transform: translateY(0);
     }
 }
 
 /* ---- 自定义插件区块 ---- */
 .custom-plugins-section {
-    border: 1px dashed $ui-black-transparent;
-    border-radius: 6px;
-    padding: 10px;
-    margin-bottom: 16px;
+    border: 1px solid $ui-black-transparent;
+    border-radius: 8px;
+    background: $ui-secondary;
+    padding: 12px 14px 14px;
+    margin-bottom: 18px;
 }
 .custom-plugins-header {
     display: flex;
-    align-items: baseline;
-    margin-bottom: 8px;
+    align-items: center;
+}
+.custom-plugins-header-icon {
+    width: 18px;
+    height: 18px;
+    margin-right: 8px;
+    filter: $filter-icon-black;
+    opacity: 0.75;
 }
 .custom-plugins-title {
     font-weight: bold;
     font-size: 1.05em;
-    margin-right: 10px;
+}
+.custom-plugins-count {
+    margin-left: 8px;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 7px;
+    box-sizing: border-box;
+    border-radius: 10px;
+    background: $looks-secondary;
+    color: white;
+    font-size: 12px;
+    font-weight: bold;
+    line-height: 20px;
+    text-align: center;
+}
+.custom-plugins-description {
+    margin: 4px 0 12px;
+    font-size: 12px;
+    opacity: 0.7;
 }
 .custom-plugins-empty {
-    opacity: 0.7;
-    font-style: italic;
-    margin-bottom: 8px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 18px 16px;
+    margin-bottom: 4px;
+    border: 1px dashed $ui-black-transparent;
+    border-radius: 6px;
+    background: $ui-white;
+    text-align: center;
+    font-size: 13px;
+    opacity: 0.75;
+}
+.custom-plugins-empty-icon {
+    width: 26px;
+    height: 26px;
+    margin-bottom: 6px;
+    filter: $filter-icon-black;
+    opacity: 0.4;
 }
 .custom-plugins-actions {
     display: flex;
-    margin-top: 8px;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid $ui-black-transparent;
+}
+.custom-plugins-actions-label {
+    margin-right: 2px;
+    font-size: 12px;
+    font-weight: bold;
+    opacity: 0.65;
 }
 .custom-plugins-import-button {
-    margin-right: 8px;
+    margin: 0;
+    height: 34px;
+    padding: 0 12px;
+    background: $ui-white;
+    white-space: nowrap;
+}
+.custom-plugins-import-button:hover {
+    background: $ui-tertiary;
+    border-color: $looks-secondary;
+}
+.custom-plugins-import-icon {
+    width: 16px;
+    height: 16px;
+    margin-right: 6px;
+    fill: currentColor;
+    opacity: 0.75;
 }
 .custom-addon {
-    margin-bottom: 6px;
+    background: $ui-white;
+    margin: 8px 0;
+}
+.custom-addon .addon-title {
+    min-width: 0;
+}
+.custom-plugin-title-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+.custom-plugin-name {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+.custom-plugin-source {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: 11px;
+    line-height: 14px;
+    opacity: 0.55;
+}
+.custom-addon .setting-container {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 4px 20px;
+}
+.custom-addon .setting {
+    margin: 6px 0;
+    min-height: 32px;
+}
+.custom-addon .presets {
+    grid-column: 1 / -1;
+    margin-bottom: 0;
 }
 .custom-delete-button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    padding: 0;
     border: none;
-    background: transparent;
-    color: $ui-black-transparent;
-    font-size: 1.2em;
-    cursor: pointer;
-    padding: 4px 8px;
     border-radius: 4px;
+    background: transparent;
+    color: $text-primary;
+    opacity: 0.45;
+    cursor: pointer;
+    transition: 0.2s ease;
+    transition-property: background, color, opacity;
 }
 .custom-delete-button:hover {
     background: $ui-black-transparent;
-    color: white;
+    color: $status-danger;
+    opacity: 1;
+}
+.custom-delete-button:active, .custom-delete-button:focus-within {
+    outline: none;
+    box-shadow: 0 0 0 3px $looks-transparent;
+}
+.custom-delete-icon {
+    width: 16px;
+    height: 16px;
+    fill: currentColor;
+}
+@media (max-width: 550px) {
+    .custom-plugins-import-button {
+        flex: 1 1 100%;
+        justify-content: center;
+    }
 }
 

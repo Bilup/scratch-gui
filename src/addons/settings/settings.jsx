@@ -746,87 +746,164 @@ Addon.propTypes = {
 
 const customText = (translations, key) => (translations && translations[key]) || null;
 
+// 来源展示：文件夹导入时只取顶层目录名，网址保持完整
+const formatPluginSource = sourceName => {
+    if (!sourceName) return '';
+    if (/^https?:\/\//i.test(sourceName)) return sourceName;
+    return sourceName.split(/[\\/]/)[0];
+};
+
+// 自定义插件区块使用的图标路径（内联 SVG，跟随按钮文字颜色）
+const ICON_PACKAGE = 'M20.54 5.23l-1.39-1.68A1.97 1.97 0 0 0 17.66 3H6.34c-.6 0-1.17.24-1.49.55' +
+    'L3.46 5.23C3.17 5.55 3 5.95 3 6.5V19a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6.5c0-.55-.17-.95-.46-1.27z' +
+    'M12 17.5L6.5 12H10v-2h4v2h3.5L12 17.5zM5.12 5l.81-1h12l.94 1H5.12z';
+const ICON_FOLDER = 'M10 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z';
+const ICON_LINK = 'M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7' +
+    'c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4' +
+    'c2.76 0 5-2.24 5-5s-2.24-5-5-5z';
+const ICON_DELETE = 'M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z';
+
+const ImportIcon = ({path}) => (
+    <svg
+        className={styles['custom-plugins-import-icon']}
+        viewBox="0 0 24 24"
+        aria-hidden="true"
+        focusable="false"
+    >
+        <path d={path} />
+    </svg>
+);
+ImportIcon.propTypes = {
+    path: PropTypes.string.isRequired
+};
+
 // 自定义插件卡片：按标准 addon 渲染说明、作者、提示、设置项与预设
-const CustomPluginCard = ({id, manifest, settings, translations, onToggle, onDelete}) => (
-    <div className={classNames(styles.addon, styles['custom-addon'])}>
-        <div className={styles.addonHeader}>
-            <label className={styles.addonTitle}>
-                <div className={styles.addonSwitch}>
-                    <Switch
-                        value={settings.enabled}
-                        onChange={value => onToggle(id, value)}
-                    />
-                </div>
-                <img
-                    className={styles.extensionImage}
-                    src={extensionImage}
-                    draggable={false}
-                    alt=""
-                />
-                <div className={styles.addonTitleText}>
-                    {customText(translations, '@name') || manifest.name}
-                </div>
-            </label>
-            <Tags manifest={manifest} />
-            <div className={styles.addonOperations}>
-                <button
-                    className={styles['custom-delete-button']}
-                    onClick={() => onDelete(id)}
-                    title={settingsTranslations.customPluginsDelete}
-                >
-                    {'×'}
-                </button>
-            </div>
-        </div>
-        {settings.enabled && (
-            <div className={styles.addonDetails}>
-                <div className={styles.description}>
-                    {customText(translations, '@description') ||
-                        manifest.description || settingsTranslations.customPluginsNoDescription}
-                </div>
-                {manifest.credits && manifest.credits.length > 0 && (
-                    <div className={styles.creditContainer}>
-                        <span className={styles.creditTitle}>
-                            {settingsTranslations.credits}
-                        </span>
-                        <CreditList credits={manifest.credits} />
-                    </div>
-                )}
-                {manifest.info && manifest.info.map((info, index) => {
-                    const text = (info.id && customText(translations, `@info-${info.id}`)) || info.text;
-                    if (!text) return null;
-                    return (
-                        <Notice
-                            key={info.id || index}
-                            type={info.type}
-                            text={text}
+const CustomPluginCard = ({id, manifest, settings, translations, sourceName, fileCount, onToggle, onDelete}) => {
+    const name = customText(translations, '@name') || manifest.name;
+    const meta = [];
+    const displaySource = formatPluginSource(sourceName);
+    if (displaySource) meta.push(displaySource);
+    if (typeof fileCount === 'number') {
+        meta.push(settingsTranslations.customPluginsFiles.replace('{count}', fileCount));
+    }
+    const metaText = meta.join(' · ');
+    return (
+        <div className={classNames(styles.addon, styles['custom-addon'])}>
+            <div className={styles.addonHeader}>
+                <label className={styles.addonTitle}>
+                    <div className={styles.addonSwitch}>
+                        <Switch
+                            value={settings.enabled}
+                            onChange={value => onToggle(id, value)}
+                            aria-label={name}
                         />
-                    );
-                })}
-                {(manifest.settings || manifest.presets) && (
-                    <div className={styles.settingContainer}>
-                        {manifest.settings && manifest.settings.map(setting => (
-                            <Setting
-                                key={setting.id}
-                                addonId={id}
-                                setting={setting}
-                                value={settings[setting.id]}
-                                translations={translations}
-                            />
-                        ))}
-                        {manifest.presets && (
-                            <Presets
-                                addonId={id}
-                                presets={manifest.presets}
-                                translations={translations}
-                            />
+                    </div>
+                    <img
+                        className={styles.extensionImage}
+                        src={manifest.tags.includes('theme') ? brushImage : extensionImage}
+                        draggable={false}
+                        alt=""
+                    />
+                    <div className={classNames(styles.addonTitleText, styles['custom-plugin-title-text'])}>
+                        <span
+                            className={styles['custom-plugin-name']}
+                            title={name}
+                        >
+                            {name}
+                        </span>
+                        {metaText && (
+                            <span
+                                className={styles['custom-plugin-source']}
+                                title={metaText}
+                            >
+                                {metaText}
+                            </span>
                         )}
                     </div>
-                )}
+                </label>
+                <Tags manifest={manifest} />
+                <div className={styles.addonOperations}>
+                    {settings.enabled && (manifest.settings || manifest.presets) && (
+                        <button
+                            className={styles.resetButton}
+                            onClick={() => SettingsStore.resetAddon(id)}
+                            title={settingsTranslations.reset}
+                        >
+                            <img
+                                src={undoImage}
+                                className={styles.resetButtonImage}
+                                alt={settingsTranslations.reset}
+                                draggable={false}
+                            />
+                        </button>
+                    )}
+                    <button
+                        className={styles['custom-delete-button']}
+                        onClick={() => onDelete(id)}
+                        title={settingsTranslations.customPluginsDelete}
+                        aria-label={settingsTranslations.customPluginsDelete}
+                    >
+                        <svg
+                            className={styles['custom-delete-icon']}
+                            viewBox="0 0 24 24"
+                            aria-hidden="true"
+                            focusable="false"
+                        >
+                            <path d={ICON_DELETE} />
+                        </svg>
+                    </button>
+                </div>
             </div>
-        )}
-    </div>
-);
+            {settings.enabled && (
+                <div className={styles.addonDetails}>
+                    <div className={styles.description}>
+                        {customText(translations, '@description') ||
+                            manifest.description || settingsTranslations.customPluginsNoDescription}
+                    </div>
+                    {manifest.credits && manifest.credits.length > 0 && (
+                        <div className={styles.creditContainer}>
+                            <span className={styles.creditTitle}>
+                                {settingsTranslations.credits}
+                            </span>
+                            <CreditList credits={manifest.credits} />
+                        </div>
+                    )}
+                    {manifest.info && manifest.info.map((info, index) => {
+                        const text = (info.id && customText(translations, `@info-${info.id}`)) || info.text;
+                        if (!text) return null;
+                        return (
+                            <Notice
+                                key={info.id || index}
+                                type={info.type}
+                                text={text}
+                            />
+                        );
+                    })}
+                    {(manifest.settings || manifest.presets) && (
+                        <div className={styles.settingContainer}>
+                            {manifest.settings && manifest.settings.map(setting => (
+                                <Setting
+                                    key={setting.id}
+                                    addonId={id}
+                                    setting={setting}
+                                    value={settings[setting.id]}
+                                    translations={translations}
+                                />
+                            ))}
+                            {manifest.presets && (
+                                <Presets
+                                    addonId={id}
+                                    presets={manifest.presets}
+                                    translations={translations}
+                                />
+                            )}
+                        </div>
+                    )}
+                </div>
+            )}
+        </div>
+    );
+};
 CustomPluginCard.propTypes = {
     id: PropTypes.string,
     manifest: PropTypes.shape({
@@ -853,6 +930,8 @@ CustomPluginCard.propTypes = {
         enabled: PropTypes.bool
     }),
     translations: PropTypes.shape({}),
+    sourceName: PropTypes.string,
+    fileCount: PropTypes.number,
     onToggle: PropTypes.func,
     onDelete: PropTypes.func
 };
@@ -1466,6 +1545,15 @@ class AddonSettingsComponent extends React.Component {
             <div className={styles.container}>
                 <div className={styles.header}>
                     <div className={styles.section}>
+                        <div className={styles.headerTitle}>
+                            <img
+                                className={styles.headerTitleIcon}
+                                src={extensionImage}
+                                alt=""
+                                draggable={false}
+                            />
+                            <span>{settingsTranslations.title}</span>
+                        </div>
                         <div className={styles.searchContainer}>
                             <input
                                 className={styles.searchInput}
@@ -1501,120 +1589,166 @@ class AddonSettingsComponent extends React.Component {
                 <div className={styles.addons}>
                     {!this.state.loading && (
                         <div className={styles.section}>
-                            <div className={styles['custom-plugins-section']}>
-                                <div className={styles['custom-plugins-header']}>
-                                    <span className={styles['custom-plugins-title']}>
-                                        {settingsTranslations.customPlugins}
-                                    </span>
-                                </div>
-                                {customAddonState.length === 0 && (
-                                    <div className={styles['custom-plugins-empty']}>
-                                        {settingsTranslations.customPluginsEmpty}
+                            <div className={styles.layout}>
+                                <aside className={styles.sidebar}>
+                                    <TagFilter
+                                        tags={allTags}
+                                        selectedTags={this.state.selectedTags}
+                                        onTagToggle={this.handleTagFilter}
+                                        onClearAll={this.handleClearAll}
+                                    />
+                                    <div className={styles.sidebarActions}>
+                                        <div className={styles.sidebarActionsLabel}>
+                                            {settingsTranslations.addonActions}
+                                        </div>
+                                        <button
+                                            className={classNames(styles.button, styles.resetAllButton)}
+                                            onClick={this.handleResetAll}
+                                        >
+                                            {settingsTranslations.resetAll}
+                                        </button>
+                                        <button
+                                            className={classNames(styles.button, styles.exportButton)}
+                                            onClick={this.handleExport}
+                                        >
+                                            {settingsTranslations.export}
+                                        </button>
+                                        <button
+                                            className={classNames(styles.button, styles.importButton)}
+                                            onClick={this.handleImport}
+                                        >
+                                            {settingsTranslations.import}
+                                        </button>
                                     </div>
-                                )}
-                                {customAddonState.map(plugin => (
-                                    <CustomPluginCard
-                                        key={plugin.id}
-                                        id={plugin.id}
-                                        manifest={plugin.manifest}
-                                        settings={plugin.settings}
-                                        translations={plugin.translations}
-                                        onToggle={this.handleToggleCustomPlugin}
-                                        onDelete={this.handleDeleteCustomPlugin}
+                                </aside>
+                                <div className={styles.content}>
+                                    <div className={styles['custom-plugins-section']}>
+                                        <div className={styles['custom-plugins-header']}>
+                                            <img
+                                                className={styles['custom-plugins-header-icon']}
+                                                src={extensionImage}
+                                                alt=""
+                                                draggable={false}
+                                            />
+                                            <span className={styles['custom-plugins-title']}>
+                                                {settingsTranslations.customPlugins}
+                                            </span>
+                                            {customAddonState.length > 0 && (
+                                                <span className={styles['custom-plugins-count']}>
+                                                    {customAddonState.length}
+                                                </span>
+                                            )}
+                                        </div>
+                                        <div className={styles['custom-plugins-description']}>
+                                            {settingsTranslations.customPluginsDescription}
+                                        </div>
+                                        {customAddonState.length === 0 && (
+                                            <div className={styles['custom-plugins-empty']}>
+                                                <img
+                                                    className={styles['custom-plugins-empty-icon']}
+                                                    src={extensionImage}
+                                                    alt=""
+                                                    draggable={false}
+                                                />
+                                                <span>{settingsTranslations.customPluginsEmpty}</span>
+                                            </div>
+                                        )}
+                                        {customAddonState.map(plugin => (
+                                            <CustomPluginCard
+                                                key={plugin.id}
+                                                id={plugin.id}
+                                                manifest={plugin.manifest}
+                                                settings={plugin.settings}
+                                                translations={plugin.translations}
+                                                sourceName={plugin.sourceName}
+                                                fileCount={plugin.fileCount}
+                                                onToggle={this.handleToggleCustomPlugin}
+                                                onDelete={this.handleDeleteCustomPlugin}
+                                            />
+                                        ))}
+                                        <div className={styles['custom-plugins-actions']}>
+                                            <span className={styles['custom-plugins-actions-label']}>
+                                                {settingsTranslations.customPluginsImport}
+                                            </span>
+                                            <button
+                                                className={classNames(
+                                                    styles.button,
+                                                    styles['custom-plugins-import-button']
+                                                )}
+                                                onClick={() => this.zipInputRef.click()}
+                                            >
+                                                <ImportIcon path={ICON_PACKAGE} />
+                                                {settingsTranslations.customPluginsImportFile}
+                                            </button>
+                                            <button
+                                                className={classNames(
+                                                    styles.button,
+                                                    styles['custom-plugins-import-button']
+                                                )}
+                                                onClick={() => this.folderInputRef.click()}
+                                            >
+                                                <ImportIcon path={ICON_FOLDER} />
+                                                {settingsTranslations.customPluginsImportFolder}
+                                            </button>
+                                            <button
+                                                className={classNames(
+                                                    styles.button,
+                                                    styles['custom-plugins-import-button']
+                                                )}
+                                                onClick={this.handleImportCustomPluginUrl}
+                                            >
+                                                <ImportIcon path={ICON_LINK} />
+                                                {settingsTranslations.customPluginsImportUrl}
+                                            </button>
+                                            <input
+                                                ref={el => {
+                                                    this.zipInputRef = el;
+                                                }}
+                                                type="file"
+                                                accept=".zip,application/zip"
+                                                hidden
+                                                onChange={this.handleImportCustomPluginZip}
+                                            />
+                                            <input
+                                                ref={el => {
+                                                    this.folderInputRef = el;
+                                                    if (el) {
+                                                        el.setAttribute('webkitdirectory', '');
+                                                        el.setAttribute('directory', '');
+                                                        el.multiple = true;
+                                                    }
+                                                }}
+                                                type="file"
+                                                hidden
+                                                onChange={this.handleImportCustomPluginFolder}
+                                            />
+                                        </div>
+                                    </div>
+                                    <AddonList
+                                        addons={addonState}
+                                        search={this.state.search}
+                                        selectedTags={this.state.selectedTags}
+                                        extended={this.state.extended}
                                     />
-                                ))}
-                                <div className={styles['custom-plugins-actions']}>
-                                    <button
-                                        className={classNames(styles.button, styles['custom-plugins-import-button'])}
-                                        onClick={() => this.zipInputRef.click()}
-                                    >
-                                        {settingsTranslations.customPluginsImportFile}
-                                    </button>
-                                    <button
-                                        className={classNames(styles.button, styles['custom-plugins-import-button'])}
-                                        onClick={() => this.folderInputRef.click()}
-                                    >
-                                        {settingsTranslations.customPluginsImportFolder}
-                                    </button>
-                                    <button
-                                        className={classNames(styles.button, styles['custom-plugins-import-button'])}
-                                        onClick={this.handleImportCustomPluginUrl}
-                                    >
-                                        {settingsTranslations.customPluginsImportUrl}
-                                    </button>
-                                    <input
-                                        ref={el => {
-                                            this.zipInputRef = el;
-                                        }}
-                                        type="file"
-                                        accept=".zip,application/zip"
-                                        hidden
-                                        onChange={this.handleImportCustomPluginZip}
-                                    />
-                                    <input
-                                        ref={el => {
-                                            this.folderInputRef = el;
-                                            if (el) {
-                                                el.setAttribute('webkitdirectory', '');
-                                                el.setAttribute('directory', '');
-                                                el.multiple = true;
-                                            }
-                                        }}
-                                        type="file"
-                                        hidden
-                                        onChange={this.handleImportCustomPluginFolder}
-                                    />
+                                    <footer className={styles.footer}>
+                                        {unsupported.length ? (
+                                            <UnsupportedAddons
+                                                addons={unsupported}
+                                            />
+                                        ) : null}
+                                        <span
+                                            className={styles.version}
+                                            onClick={this.handleClickVersion}
+                                        >
+                                            {this.state.extended ?
+                                            // Don't bother translating, pretty much no one will ever see this.
+                                            // eslint-disable-next-line max-len
+                                                `You have enabled debug mode. (Addons version ${upstreamMeta.commit})` :
+                                                `Addons version ${upstreamMeta.commit}`}
+                                        </span>
+                                    </footer>
                                 </div>
                             </div>
-                            <TagFilter
-                                tags={allTags}
-                                selectedTags={this.state.selectedTags}
-                                onTagToggle={this.handleTagFilter}
-                                onClearAll={this.handleClearAll}
-                            />
-                            <AddonList
-                                addons={addonState}
-                                search={this.state.search}
-                                selectedTags={this.state.selectedTags}
-                                extended={this.state.extended}
-                            />
-                            <div className={styles.footerButtons}>
-                                <button
-                                    className={classNames(styles.button, styles.resetAllButton)}
-                                    onClick={this.handleResetAll}
-                                >
-                                    {settingsTranslations.resetAll}
-                                </button>
-                                <button
-                                    className={classNames(styles.button, styles.exportButton)}
-                                    onClick={this.handleExport}
-                                >
-                                    {settingsTranslations.export}
-                                </button>
-                                <button
-                                    className={classNames(styles.button, styles.importButton)}
-                                    onClick={this.handleImport}
-                                >
-                                    {settingsTranslations.import}
-                                </button>
-                            </div>
-                            <footer className={styles.footer}>
-                                {unsupported.length ? (
-                                    <UnsupportedAddons
-                                        addons={unsupported}
-                                    />
-                                ) : null}
-                                <span
-                                    className={styles.version}
-                                    onClick={this.handleClickVersion}
-                                >
-                                    {this.state.extended ?
-                                        // Don't bother translating, pretty much no one will ever see this.
-                                        // eslint-disable-next-line max-len
-                                        `You have enabled debug mode. (Addons version ${upstreamMeta.commit})` :
-                                        `Addons version ${upstreamMeta.commit}`}
-                                </span>
-                            </footer>
                         </div>
                     )}
                 </div>
