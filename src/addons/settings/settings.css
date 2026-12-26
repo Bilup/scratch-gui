@@ -714,10 +714,6 @@ a:active, a:focus {
     font-size: 1.05em;
     margin-right: 10px;
 }
-.custom-plugins-hint {
-    opacity: 0.7;
-    font-size: 0.9em;
-}
 .custom-plugins-empty {
     opacity: 0.7;
     font-style: italic;
