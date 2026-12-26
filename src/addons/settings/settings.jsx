@@ -1639,9 +1639,6 @@ class AddonSettingsComponent extends React.Component {
                                                 </span>
                                             )}
                                         </div>
-                                        <div className={styles['custom-plugins-description']}>
-                                            {settingsTranslations.customPluginsDescription}
-                                        </div>
                                         {customAddonState.length === 0 && (
                                             <div className={styles['custom-plugins-empty']}>
                                                 <img
@@ -1667,9 +1664,6 @@ class AddonSettingsComponent extends React.Component {
                                             />
                                         ))}
                                         <div className={styles['custom-plugins-actions']}>
-                                            <span className={styles['custom-plugins-actions-label']}>
-                                                {settingsTranslations.customPluginsImport}
-                                            </span>
                                             <button
                                                 className={classNames(
                                                     styles.button,

@@ -180,10 +180,12 @@ a:active, a:focus {
 }
 
 .addons {
+    flex: 1 1 auto;
+    min-height: 0;
+    margin-top: 14px;
     overflow-y: auto;
     overflow-x: hidden;
     padding: 0 20px 28px;
-    height: 100%;
 }
 @media (max-width: 700px) {
     .addons {
@@ -874,6 +876,7 @@ a:active, a:focus {
 .custom-plugins-header {
     display: flex;
     align-items: center;
+    margin-bottom: 10px;
 }
 .custom-plugins-header-icon {
     width: 18px;
@@ -899,11 +902,6 @@ a:active, a:focus {
     font-weight: bold;
     line-height: 20px;
     text-align: center;
-}
-.custom-plugins-description {
-    margin: 4px 0 12px;
-    font-size: 12px;
-    opacity: 0.7;
 }
 .custom-plugins-empty {
     display: flex;
@@ -934,12 +932,6 @@ a:active, a:focus {
     margin-top: 12px;
     padding-top: 12px;
     border-top: 1px solid $ui-black-transparent;
-}
-.custom-plugins-actions-label {
-    margin-right: 2px;
-    font-size: 12px;
-    font-weight: bold;
-    opacity: 0.65;
 }
 .custom-plugins-import-button {
     margin: 0;

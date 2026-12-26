@@ -45,8 +45,6 @@
     "addonFeedback": "插件反馈",
     "enableDangerous": "此插件存在潜在风险，可能会禁用某些功能。我们并不推荐启用此插件。确认要继续启用吗?",
     "customPlugins": "自定义插件",
-    "customPluginsDescription": "导入标准插件包（.zip 或文件夹），即可在这里管理、启用和配置。",
-    "customPluginsImport": "导入插件",
     "customPluginsFiles": "{count} 个文件",
     "customPluginsEmpty": "还没有自定义插件。可以在下方导入 .zip 插件包、选择插件文件夹，或从网址加载 .zip。",
     "customPluginsImportFile": "导入 .zip 插件包...",

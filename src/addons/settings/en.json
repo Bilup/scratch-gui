@@ -44,8 +44,6 @@
   "addonFeedback": "Addon Feedback",
   "enableDangerous": "This addon is dangerous and may intentionally DISABLE features. We do not recommend you enable this addon. Are you sure you want to enable it?",
   "customPlugins": "Custom Plugins",
-  "customPluginsDescription": "Import a standard addon package (.zip or folder) to manage, enable and configure it here.",
-  "customPluginsImport": "Import plugin",
   "customPluginsFiles": "{count} files",
   "customPluginsEmpty": "No custom plugins yet. Import a .zip package, a plugin folder, or load a .zip from a URL below.",
   "customPluginsImportFile": "Import .zip package...",
