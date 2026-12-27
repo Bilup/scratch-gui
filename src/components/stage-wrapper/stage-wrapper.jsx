@@ -1,5 +1,5 @@
 import PropTypes from 'prop-types';
-import React, {useCallback, useEffect, useLayoutEffect, useRef, useState} from 'react';
+import React from 'react';
 import classNames from 'classnames';
 import VM from 'scratch-vm';
 
@@ -25,46 +25,26 @@ const StageWrapperComponent = function (props) {
         vm
     } = props;
 
-    // Box.componentRef expects a callback, not a ref object.
-    const wrapperElRef = useRef(null);
-    const handleWrapperRef = useCallback((node) => {
-        wrapperElRef.current = node;
-    }, []);
-    const wasFullScreenRef = useRef(false);
-
-    // Full-screen layout class. Toggled synchronously with the `isFullScreen`
-    // prop — no enter / exit animation.
-    const [isFullScreenLayout, setIsFullScreenLayout] = useState(false);
-
-    // React to fullscreen toggles
-    useLayoutEffect(() => {
-        if (isFullScreen !== wasFullScreenRef.current) {
-            wasFullScreenRef.current = isFullScreen;
-            setIsFullScreenLayout(isFullScreen);
-        }
-    }, [isFullScreen]);
-
-    // Handle initial mount: sync layout state without animation.
-    useEffect(() => {
-        if (isFullScreen && !wasFullScreenRef.current) {
-            wasFullScreenRef.current = true;
-            setIsFullScreenLayout(true);
-        }
-    }, []); // eslint-disable-line react-hooks/exhaustive-deps
-
+    // The full-screen layout classes are derived straight from the prop.
+    // They must land in the same commit as the stage dimensions: Stage caches
+    // its canvas `rect` in componentDidUpdate and does not re-render when an
+    // ancestor class changes, so applying the layout one render later leaves
+    // the rect pointing at the previous layout (e.g. the fullscreen position
+    // after returning to the editor). The mouse x coordinate then misses the
+    // canvas origin and stays clamped at +stageWidth/2 (240) until a click
+    // refreshes the cache.
     return (
         <Box
             className={classNames(
                 styles.stageWrapper,
                 {
                     [styles.embedded]: isEmbedded,
-                    [styles.fullScreen]: isFullScreenLayout,
+                    [styles.fullScreen]: isFullScreen,
                     [styles.loading]: loading,
-                    [styles.offsetControls]: !(isEmbedded || isFullScreenLayout)
+                    [styles.offsetControls]: !(isEmbedded || isFullScreen)
                 }
             )}
             dir={isRtl ? 'rtl' : 'ltr'}
-            componentRef={handleWrapperRef}
         >
             <Box className={styles.stageMenuWrapper}>
                 <StageHeader

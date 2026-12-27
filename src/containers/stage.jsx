@@ -228,6 +228,18 @@ class Stage extends React.Component {
         this.props.vm.setEditingTarget(targetId);
     }
     onMouseMove (e) {
+        // Refresh the cached canvas box together with the throttled IO update.
+        // The cache is normally kept fresh by componentDidUpdate / window
+        // resize, but layout can move or resize the canvas without a Stage
+        // prop changing (ancestor layout class, CSS !important, custom stage
+        // sizing, ...). Relying on a stale rect pins every coordinate to the
+        // clamped stage edge until a mousedown calls updateRect() again.
+        const now = Date.now();
+        const shouldPostMouseIO = now - this._lastMouseMoveTime >= MOUSE_THROTTLE_MS;
+        if (shouldPostMouseIO) {
+            this.updateRect();
+        }
+
         const {x, y} = getEventXY(e);
         const mousePosition = [x - this.rect.left, y - this.rect.top];
 
@@ -269,8 +281,7 @@ class Stage extends React.Component {
         };
         // Throttle mouse IO updates to ~60 Hz so the VM is not overwhelmed
         // by the 200+ Hz mousemove events that modern browsers fire.
-        const now = Date.now();
-        if (now - this._lastMouseMoveTime >= MOUSE_THROTTLE_MS) {
+        if (shouldPostMouseIO) {
             this._lastMouseMoveTime = now;
             this.props.vm.postIOData('mouse', coordinates);
         }
