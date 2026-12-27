@@ -646,9 +646,11 @@ const setTrusted = async (id, trusted) => {
 
 // ---- 运行时资源构建 ---------------------------------------------------------
 
-// 使用原生 import()，避免被 webpack 改写成内部 require
-// eslint-disable-next-line no-new-func
-const nativeImport = new Function('url', 'return import(url);');
+// 使用原生 import()，避免被 webpack 改写成内部 require。
+// 必须用 webpackIgnore 魔法注释而不是 new Function：addons/settings 窗口的 CSP
+// 没有 'unsafe-eval'，new Function 在模块加载期就会抛 EvalError，导致设置页
+// 根本渲染不出来（即使该页面从不调用 nativeImport）。
+const nativeImport = url => import(/* webpackIgnore: true */ url);
 
 const REGEX_PRECEDING_KEYWORDS = new Set([
     'return', 'typeof', 'instanceof', 'in', 'of', 'new', 'delete', 'void',
