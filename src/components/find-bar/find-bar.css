@@ -228,6 +228,48 @@
     display: flex;
 }
 
+/* Open / close animation. Only opacity and a small translate are animated, both compositor
+   properties, so showing the panel never triggers layout or repaints the list rows. The exit
+   keeps the panel on screen for one beat after .visible is dropped: FindBarController puts
+   .sa-find-closing on the wrapper and removes it once the animation has finished. */
+@keyframes sa-find-panel-enter {
+    from {
+        opacity: 0;
+        transform: translateY(-6px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@keyframes sa-find-panel-exit {
+    from {
+        opacity: 1;
+        transform: translateY(0);
+    }
+
+    to {
+        opacity: 0;
+        transform: translateY(-4px);
+    }
+}
+
+:global(html:not(.no-window-animation)) :global(.sa-find-dropdown-out.visible > .sa-find-panel) {
+    transform-origin: top left;
+    animation: sa-find-panel-enter 0.14s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+
+/* Gated on html:not(.no-window-animation) as well, so turning the editor animation setting off
+   while a close is running hides the panel at once instead of leaving it stuck on screen. */
+:global(html:not(.no-window-animation)) :global(.sa-find-dropdown-out.sa-find-closing > .sa-find-panel) {
+    display: flex;
+    transform-origin: top left;
+    animation: sa-find-panel-exit 0.12s cubic-bezier(0.4, 0, 1, 1) forwards;
+    pointer-events: none;
+}
+
 :global(.sa-find-dropdown) {
     position: relative;
     display: block;
@@ -510,7 +552,8 @@
     display: none !important;
 }
 
-:global(.sa-find-dropdown-out.visible > .sa-find-panel > .sa-find-empty:not([hidden])) {
+:global(.sa-find-dropdown-out.visible > .sa-find-panel > .sa-find-empty:not([hidden])),
+:global(html:not(.no-window-animation)) :global(.sa-find-dropdown-out.sa-find-closing > .sa-find-panel > .sa-find-empty:not([hidden])) {
     display: flex;
 }
 

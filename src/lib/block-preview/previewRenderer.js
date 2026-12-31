@@ -528,6 +528,55 @@ const stripBlockIds = element => {
 const SIGNATURE_INPUT = 'custom_block';
 
 /**
+ * Clamps a block's XML to the smallest shape an extendable block has. Extendable blocks
+ * (`operator_and`, `operator_or`, `operator_add`, ...) grow extra input slots when the user
+ * clicks their plus button; a row in the find bar stands for the block type, not for how far
+ * one occurrence happened to be expanded, so it shows the block as the palette does. Only the
+ * block itself is affected: blocks without `minItems_` are left untouched.
+ * @param {object} block The block the XML was built from.
+ * @param {Element} dom The `<block>` element to clamp in place.
+ */
+const clampExtendableBlockDom = (block, dom) => {
+    const max = block && typeof block.minItems_ === 'number' ? block.minItems_ : null;
+    if (max === null || !isElementNode(dom)) return;
+
+    const children = dom.childNodes;
+    for (let i = 0; i < children.length; i++) {
+        const child = children[i];
+        if (!isElementNode(child) || tagNameOf(child) !== 'mutation') continue;
+        const count = parseInt(child.getAttribute('itemcount'), 10);
+        if (count > max) child.setAttribute('itemcount', String(max));
+    }
+
+    const prefix = block && typeof block.inputPrefix_ === 'string' ? block.inputPrefix_ : '';
+    if (!prefix) return;
+    // The extra slots no longer exist once the mutation is clamped, so their `<value>` entries
+    // would only make the XML importer warn about inputs that cannot be found.
+    for (let i = dom.childNodes.length - 1; i >= 0; i--) {
+        const child = dom.childNodes[i];
+        if (!isElementNode(child) || tagNameOf(child) !== 'value') continue;
+        const name = child.getAttribute('name') || '';
+        if (!name.startsWith(prefix)) continue;
+        const index = parseInt(name.slice(prefix.length), 10);
+        if (index > max) dom.removeChild(child);
+    }
+};
+
+/**
+ * Clamps a mutation record (as carried by a VM block) to the minimum shape of an extendable
+ * block. Returns the original object when nothing has to change.
+ * @param {object} mutation The mutation record.
+ * @param {number} minItems The minimum number of inputs.
+ * @returns {object} The clamped mutation record.
+ */
+const clampExtendableMutation = (mutation, minItems) => {
+    if (!mutation || typeof mutation !== 'object' || typeof minItems !== 'number') return mutation;
+    const count = parseInt(mutation.itemcount, 10);
+    if (!(count > minItems)) return mutation;
+    return Object.assign({}, mutation, {itemcount: String(minItems)});
+};
+
+/**
  * Removes the parts of a block's XML that do not belong to the block itself: everything stacked
  * above or below it, the bodies of its loops and conditions, and the blocks plugged into its
  * inputs. What is left is the block as it reads on its own — its dropdowns and its signature
@@ -638,9 +687,11 @@ const startPreviewClone = (blocks, container) => {
  * @param {*} Blockly The Blockly instance.
  * @param {object} [paletteDefaults] Toolbox input defaults, when editable inputs should read
  *   the same as in the palette.
+ * @param {boolean} [simplifyExtendable] When true, extendable blocks are shown in their
+ *   smallest shape instead of however many inputs the project expanded them to.
  * @returns {{holder: SVGElement, content: SVGElement}|null} The unmeasured preview.
  */
-const startScriptFreeCopy = (workspaceBlock, container, Blockly, paletteDefaults) => {
+const startScriptFreeCopy = (workspaceBlock, container, Blockly, paletteDefaults, simplifyExtendable) => {
     const xml = Blockly.Xml;
     if (!xml || typeof xml.blockToDom !== 'function' || typeof xml.domToBlock !== 'function') {
         return null;
@@ -655,6 +706,7 @@ const startScriptFreeCopy = (workspaceBlock, container, Blockly, paletteDefaults
     try {
         const dom = xml.blockToDom(workspaceBlock, true);
         if (!dom) return null;
+        if (simplifyExtendable) clampExtendableBlockDom(workspaceBlock, dom);
         stripScriptElements(dom);
         if (paletteDefaults) applyPaletteInputDefaults(dom, paletteDefaults);
         copy = xml.domToBlock(dom, workspace);
@@ -818,6 +870,8 @@ const renderPreviewBlock = (blockInstance, container, Blockly) => {
  * @param {object} [options] Preview options.
  * @param {boolean} [options.paletteInputDefaults] When true, editable input boxes show the
  *   defaults the toolbox palette gives the block instead of the project's own values.
+ * @param {boolean} [options.simplifyExtendable] When true, extendable blocks are drawn in
+ *   their smallest shape (the number of inputs the palette gives them).
  * @returns {object|null} The rendered block, or null when the block is not rendered (deferred
  *   scripts), has no size, or the container is not visible.
  */
@@ -832,7 +886,9 @@ const renderWorkspaceBlockPreview = (workspaceBlock, container, Blockly, options
 
     const paletteDefaults = options && options.paletteInputDefaults ?
         getPaletteInputDefaults(Blockly) : null;
-    const suffix = paletteDefaults ? `palette:${paletteDefaults.signature}` : '';
+    const simplifyExtendable = Boolean(options && options.simplifyExtendable);
+    const suffix = `${paletteDefaults ? `palette:${paletteDefaults.signature}` : ''}` +
+        `${simplifyExtendable ? '|minimal' : ''}`;
 
     // The preview is always rebuilt from the block's own XML instead of cloned out of the editor,
     // for two reasons. A loop or condition outline is drawn around the body it had, so a clone
@@ -845,7 +901,9 @@ const renderWorkspaceBlockPreview = (workspaceBlock, container, Blockly, options
     const cached = takeCachedPreview(key, container);
     if (cached) return cached;
 
-    const draft = startScriptFreeCopy(workspaceBlock, container, Blockly, paletteDefaults);
+    const draft = startScriptFreeCopy(
+        workspaceBlock, container, Blockly, paletteDefaults, simplifyExtendable
+    );
     const rendered = finishPreview(draft, container);
     if (!rendered) return null;
 
@@ -1017,6 +1075,8 @@ const attachPaletteShadows = (block, defaults, workspace) => {
  * @param {object} [options] Preview options.
  * @param {boolean} [options.paletteInputDefaults] When true, editable input boxes show the
  *   defaults the toolbox palette gives the block instead of the project's own values.
+ * @param {boolean} [options.simplifyExtendable] When true, extendable blocks are drawn in
+ *   their smallest shape instead of the expanded shape the mutation describes.
  * @returns {object|null} The rendered block, or null when the type can not be rendered.
  */
 const renderBlockTypePreview = (blockType, fields, container, Blockly, mutation, options) => {
@@ -1035,9 +1095,21 @@ const renderBlockTypePreview = (blockType, fields, container, Blockly, mutation,
 
     const paletteDefaults = options && options.paletteInputDefaults ?
         getPaletteInputDefaults(Blockly) : null;
-    const suffix = paletteDefaults ? `palette:${paletteDefaults.signature}` : '';
+    const simplifyExtendable = Boolean(options && options.simplifyExtendable);
+    const suffix = `${paletteDefaults ? `palette:${paletteDefaults.signature}` : ''}` +
+        `${simplifyExtendable ? '|minimal' : ''}`;
 
-    const key = getBlockTypePreviewKey(blockType, fields, themeSignature, mutation, suffix);
+    let effectiveMutation = mutation;
+    if (simplifyExtendable && mutation) {
+        const definition = Blockly.Blocks[blockType];
+        const minItems = definition && typeof definition.minItems_ === 'number' ?
+            definition.minItems_ : null;
+        if (minItems !== null) effectiveMutation = clampExtendableMutation(mutation, minItems);
+    }
+
+    const key = getBlockTypePreviewKey(
+        blockType, fields, themeSignature, effectiveMutation, suffix
+    );
     const cached = takeCachedPreview(key, container);
     if (cached) return cached;
 
@@ -1051,12 +1123,12 @@ const renderBlockTypePreview = (blockType, fields, container, Blockly, mutation,
     try {
         block = workspace.newBlock(blockType);
         applyFieldValues(block, fields);
-        if (mutation) {
+        if (effectiveMutation) {
             if (blockType === 'procedures_definition') {
                 // A define block carries its signature in a nested prototype block: the
                 // procedure name and argument slots live there, not in fields of the hat.
                 prototypeBlock = workspace.newBlock('procedures_prototype');
-                applyMutationValues(prototypeBlock, mutation);
+                applyMutationValues(prototypeBlock, effectiveMutation);
                 if (typeof prototypeBlock.initSvg === 'function') prototypeBlock.initSvg();
                 if (typeof prototypeBlock.render === 'function') prototypeBlock.render();
                 const input = typeof block.getInput === 'function' ?
@@ -1065,7 +1137,7 @@ const renderBlockTypePreview = (blockType, fields, container, Blockly, mutation,
                     input.connection.connect(prototypeBlock.previousConnection);
                 }
             } else {
-                applyMutationValues(block, mutation);
+                applyMutationValues(block, effectiveMutation);
             }
         }
         if (paletteDefaults) {
@@ -1110,5 +1182,6 @@ export {
     clearPreviewCache,
     collectPaletteInputDefaults,
     applyPaletteInputDefaults,
+    clampExtendableBlockDom,
     BLOCK_ROW_INSET
 };

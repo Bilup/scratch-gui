@@ -61,11 +61,13 @@ const OVERSCAN = 180;
 /**
  * Options passed to the shared preview renderer. A find bar row stands for one block, so its
  * editable text and number inputs show the toolbox palette's defaults instead of the values in
- * the project. That keeps previews compact no matter how long the typed text is, and the change
- * stays inside the find bar.
+ * the project, and blocks that grow extra inputs (the extendable operators such as `and`, `or`,
+ * `+`) are drawn in their palette shape. That keeps previews compact no matter how long the
+ * typed text is or how many slots a block was expanded to, and the change stays inside the
+ * find bar.
  * @type {object}
  */
-const PREVIEW_RENDER_OPTIONS = {paletteInputDefaults: true};
+const PREVIEW_RENDER_OPTIONS = {paletteInputDefaults: true, simplifyExtendable: true};
 
 
 // Opcode -> scratch-blocks message key remapping for blocks whose opcode has
@@ -107,7 +109,7 @@ const normalizeMessagePlaceholders = text => String(text).replace(/%\d+|%[snb]/g
  * so rows of one group always sit together under one header.
  * @type {Array.<string>}
  */
-const GROUP_ORDER = ['event', 'custom', 'block', 'variable', 'list', 'costume', 'sound'];
+const GROUP_ORDER = ['block', 'custom', 'event', 'variable', 'list', 'costume', 'sound'];
 
 const GROUP_LABEL_KEYS = {
     event: 'group-event',

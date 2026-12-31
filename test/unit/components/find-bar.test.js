@@ -151,7 +151,7 @@ describe('Dropdown layout and grouping', () => {
     });
 
     test('maps rows to groups in display order', () => {
-        expect(GROUP_ORDER).toEqual(['event', 'custom', 'block', 'variable', 'list', 'costume', 'sound']);
+        expect(GROUP_ORDER).toEqual(['block', 'custom', 'event', 'variable', 'list', 'costume', 'sound']);
         expect(getGroupOf(new BlockItem('flag', 'flag', 'a'))).toBe('event');
         expect(getGroupOf(new BlockItem('receive', 'event x', 'a'))).toBe('event');
         expect(getGroupOf(new BlockItem('define', 'define x', 'a'))).toBe('custom');
@@ -436,6 +436,8 @@ describe('find-bar empty project', () => {
     };
 
     afterEach(() => {
+        jest.useRealTimers();
+        document.documentElement.classList.remove('no-window-animation');
         document.body.innerHTML = '';
     });
 
@@ -464,8 +466,49 @@ describe('find-bar empty project', () => {
         expect(c.emptyState.hidden).toBe(false);
         expect(c.emptyTitle.textContent).toBe('nothing-to-search');
 
-        // Blur closes the panel and clears the empty state.
+        // Blur closes the panel: the exit animation keeps the DOM mounted for a beat, so the
+        // empty state is only cleared once the animation has finished.
+        jest.useFakeTimers();
         c.findInput.dispatchEvent(new FocusEvent('blur'));
+        expect(c.dropdownOut.classList.contains('visible')).toBe(false);
+        expect(c.findInput.getAttribute('aria-expanded')).toBe('false');
+        expect(c.dropdownOut.classList.contains('sa-find-closing')).toBe(true);
+        expect(c.emptyState.hidden).toBe(false);
+        jest.runAllTimers();
+        expect(c.dropdownOut.classList.contains('sa-find-closing')).toBe(false);
+        expect(c.emptyState.hidden).toBe(true);
+    });
+
+    test('panel open/close animation follows the editor animation setting', () => {
+        const c = makeBar([]);
+        c.findInput.dispatchEvent(new FocusEvent('focus'));
+        expect(c.dropdownOut.classList.contains('visible')).toBe(true);
+
+        jest.useFakeTimers();
+        c.findInput.dispatchEvent(new FocusEvent('blur'));
+        expect(c.dropdownOut.classList.contains('sa-find-closing')).toBe(true);
+        // Reopening during the exit cancels it instead of letting the timer hide the panel.
+        c.findInput.dispatchEvent(new FocusEvent('focus'));
+        expect(c.dropdownOut.classList.contains('sa-find-closing')).toBe(false);
+        expect(c.dropdownOut.classList.contains('visible')).toBe(true);
+        jest.runAllTimers();
+        expect(c.dropdownOut.classList.contains('visible')).toBe(true);
+
+        // A second blur plays the exit again and cleans up after itself.
+        c.findInput.dispatchEvent(new FocusEvent('blur'));
+        expect(c.dropdownOut.classList.contains('sa-find-closing')).toBe(true);
+        jest.runAllTimers();
+        expect(c.dropdownOut.classList.contains('sa-find-closing')).toBe(false);
+        expect(c.emptyState.hidden).toBe(true);
+
+        // With 「编辑器内动画」 off (html.no-window-animation) no exit class is used and the
+        // panel closes at once, exactly as before the animation existed.
+        document.documentElement.classList.add('no-window-animation');
+        c.findInput.dispatchEvent(new FocusEvent('focus'));
+        expect(c.dropdownOut.classList.contains('visible')).toBe(true);
+        c.findInput.dispatchEvent(new FocusEvent('blur'));
+        expect(c.dropdownOut.classList.contains('visible')).toBe(false);
+        expect(c.dropdownOut.classList.contains('sa-find-closing')).toBe(false);
         expect(c.emptyState.hidden).toBe(true);
     });
 
@@ -736,5 +779,56 @@ describe('custom blocks in find-bar', () => {
         // No "procedures_return: 结果" duplicate text entry.
         expect(fromVm.some(i => i.isTextInputEntry)).toBe(false);
         expect(fromVm.length).toBe(1);
+    });
+
+    test('text input entries come from editable fields only, not labels or operator buttons', () => {
+        class FieldLabel {
+            constructor (text) {
+                this.text = text;
+            }
+            getText () {
+                return this.text;
+            }
+        }
+        class FieldTextInput {
+            constructor (text) {
+                this.text = text;
+            }
+            getText () {
+                return this.text;
+            }
+        }
+        class FieldOperatorButton {
+            constructor (text) {
+                this.text = text;
+            }
+            getText () {
+                return this.text;
+            }
+        }
+        const andBlock = {
+            id: 'and1', type: 'operator_and', isShadow_: false,
+            inputList: [
+                {fieldRow: []},
+                {fieldRow: [new FieldLabel('与')]},
+                {fieldRow: [new FieldOperatorButton('+')]}
+            ],
+            getRelativeToSurfaceXY: position
+        };
+        const textShadow = {
+            id: 'txt1', type: 'text', isShadow_: true,
+            inputList: [{fieldRow: [new FieldTextInput('跳跃高度')]}],
+            getRelativeToSurfaceXY: position
+        };
+        const target = {id: 't1', isStage: false, sprite: {name: 'Sprite1'}, blocks: {_blocks: {}}, variables: {}};
+        const items = makeBarWithWorkspace(makeWorkspace([andBlock, textShadow]), target).getScratchBlocks();
+        const entries = items.filter(i => i.isTextInputEntry);
+
+        // The typed value stays searchable as its own entry...
+        expect(entries.length).toBe(1);
+        expect(entries[0].procCode).toBe('text: 跳跃高度');
+        // ...while the label and the +/- button must not turn into text-only rows.
+        expect(entries.some(i => i.procCode.includes('+'))).toBe(false);
+        expect(entries.some(i => i.procCode.includes('与'))).toBe(false);
     });
 });

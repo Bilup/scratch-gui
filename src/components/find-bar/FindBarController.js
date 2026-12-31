@@ -26,6 +26,10 @@ const isStructuralBlock = type => (
     (type.startsWith('procedures_') || type.startsWith('argument_reporter'))
 );
 
+// Matches the .sa-find-panel exit animation in find-bar.css (0.12s); a little slack so the
+// panel is only hidden again after the fade out has finished.
+const PANEL_CLOSE_MS = 140;
+
 const normalizeType = type => {
     const upper = type.toUpperCase();
     if (upper.startsWith('OPERATOR')) {
@@ -168,6 +172,7 @@ export default class FindBarController {
         this._cachedColours = null;
         this._cachedMessages = null;
         this._debounceTimer = null;
+        this._panelCloseTimer = null;
         this._searchChunkRaf = null;
 
         // Identifies which data the rows currently in the dropdown were built from. While it
@@ -349,6 +354,10 @@ export default class FindBarController {
         if (this._debounceTimer) {
             clearTimeout(this._debounceTimer);
             this._debounceTimer = null;
+        }
+        if (this._panelCloseTimer) {
+            clearTimeout(this._panelCloseTimer);
+            this._panelCloseTimer = null;
         }
         if (this._searchChunkRaf) {
             cancelAnimationFrame(this._searchChunkRaf);
@@ -815,8 +824,7 @@ export default class FindBarController {
         this.dropdown.el.scrollTop = 0;
         this.selectCodeResult(0);
         // Open the panel directly: rebuilding the block list here would wipe these rows.
-        this.dropdownOut.classList.add('visible');
-        this.findInput.setAttribute('aria-expanded', 'true');
+        this.openPanel();
     }
 
     selectCodeResult (index) {
@@ -1003,6 +1011,44 @@ export default class FindBarController {
         }
     }
 
+    /**
+     * Whether the editor's animation setting is on. gui.jsx mirrors 「设置 → 编辑器内动画」 onto
+     * <html> as the .no-window-animation class, so reading the class follows the setting live.
+     * @returns {boolean} True when panel animations should play.
+     */
+    animationsEnabled () {
+        return !(
+            typeof document !== 'undefined' &&
+            document.documentElement &&
+            document.documentElement.classList.contains('no-window-animation')
+        );
+    }
+
+    /**
+     * Shows the result panel. Cancels a close animation that may still be running, so quickly
+     * refocusing the input reopens the panel instead of letting it disappear underneath.
+     */
+    openPanel () {
+        this.cancelPanelClose();
+        this.dropdownOut.classList.add('visible');
+        this.findInput.setAttribute('aria-expanded', 'true');
+    }
+
+    /**
+     * Aborts a running close animation (if any) and finishes the cleanup hideDropDown deferred:
+     * the empty state is cleared as soon as the panel is logically closed again.
+     */
+    cancelPanelClose () {
+        if (this._panelCloseTimer) {
+            clearTimeout(this._panelCloseTimer);
+            this._panelCloseTimer = null;
+        }
+        if (this.dropdownOut && this.dropdownOut.classList.contains('sa-find-closing')) {
+            this.dropdownOut.classList.remove('sa-find-closing');
+            this.setEmptyState(false);
+        }
+    }
+
     showDropDown (focusID, instanceBlock) {
         const tabIndex = this.activeTabIndexRef.current;
         const signature = `${tabIndex}:${this.isSearchAllSprites ? 1 : 0}:${this._cacheGeneration}`;
@@ -1010,8 +1056,7 @@ export default class FindBarController {
         // The rows are still the ones this project and tab produce, so reuse the existing DOM
         // instead of rebuilding every row (which is the expensive part on big projects).
         if (!focusID && this._builtSignature === signature && this._listView !== 'code') {
-            this.dropdownOut.classList.add('visible');
-            this.findInput.setAttribute('aria-expanded', 'true');
+            this.openPanel();
             return;
         }
 
@@ -1019,8 +1064,7 @@ export default class FindBarController {
         this._builtSignature = null;
         this._listView = null;
 
-        this.dropdownOut.classList.add('visible');
-        this.findInput.setAttribute('aria-expanded', 'true');
+        this.openPanel();
         if (focusID) this.setEmptyState(false);
 
         let scratchBlocks;
@@ -1110,8 +1154,27 @@ export default class FindBarController {
     }
 
     hideDropDown () {
+        if (!this.dropdownOut) return;
+        if (this.dropdownOut.classList.contains('sa-find-closing')) {
+            // Already playing the exit animation; let it finish rather than restarting it.
+            this.findInput.setAttribute('aria-expanded', 'false');
+            return;
+        }
+        const wasVisible = this.dropdownOut.classList.contains('visible');
         this.dropdownOut.classList.remove('visible');
         this.findInput.setAttribute('aria-expanded', 'false');
+        if (wasVisible && this.animationsEnabled()) {
+            // Keep the panel on screen while it fades out. The CSS rule only exists when the
+            // editor animation setting is on, and reopening cancels this timer.
+            this.dropdownOut.classList.add('sa-find-closing');
+            this._panelCloseTimer = setTimeout(() => {
+                this._panelCloseTimer = null;
+                if (!this.dropdownOut) return;
+                this.dropdownOut.classList.remove('sa-find-closing');
+                if (!this.dropdownOut.classList.contains('visible')) this.setEmptyState(false);
+            }, PANEL_CLOSE_MS);
+            return;
+        }
         this.setEmptyState(false);
     }
 
@@ -1253,7 +1316,11 @@ export default class FindBarController {
                 const fieldRow = input.fieldRow;
                 if (!fieldRow) continue;
                 for (const field of fieldRow) {
-                    //if (!isTextInputField(field)) continue;
+                    // Only editable values are searchable text inputs. Labels, dropdowns and the
+                    // plus/minus buttons of extendable operators are part of the block's own
+                    // drawing, not text anyone typed: collecting them produced rows like
+                    // "() 与 (): 与, +" that stand for no block and cannot be drawn as one.
+                    if (!isTextInputField(field)) continue;
                     const text = String(field.getText()).trim();
                     if (text) values.push(text);
                 }
