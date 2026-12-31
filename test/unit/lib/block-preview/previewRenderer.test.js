@@ -1,6 +1,7 @@
 import {
     collectPaletteInputDefaults,
-    applyPaletteInputDefaults
+    applyPaletteInputDefaults,
+    clampExtendableBlockDom
 } from '../../../../src/lib/block-preview/previewRenderer';
 
 const parse = xml => new DOMParser().parseFromString(xml, 'text/xml').documentElement;
@@ -152,5 +153,55 @@ describe('previewRenderer palette input defaults', () => {
         `);
         applyPaletteInputDefaults(call, defaults);
         expect(shadowField(directShadows(valueElement(call, 'arg1'))[0], 'TEXT')).toBe('');
+    });
+});
+
+describe('previewRenderer extendable blocks', () => {
+    const inputNames = block => {
+        const values = block.getElementsByTagName('value');
+        const names = [];
+        for (let i = 0; i < values.length; i++) names.push(values[i].getAttribute('name'));
+        return names;
+    };
+
+    test('clamps an expanded operator back to its minimum number of inputs', () => {
+        const block = parse(`
+            <block type="operator_and">
+                <mutation itemcount="4"></mutation>
+                <value name="OPERAND1"><shadow type="text"><field name="TEXT">a</field></shadow></value>
+                <value name="OPERAND2"><shadow type="text"><field name="TEXT">b</field></shadow></value>
+                <value name="OPERAND3"><shadow type="text"><field name="TEXT">c</field></shadow></value>
+                <value name="OPERAND4"><shadow type="text"><field name="TEXT">d</field></shadow></value>
+            </block>
+        `);
+
+        clampExtendableBlockDom({minItems_: 2, inputPrefix_: 'OPERAND'}, block);
+
+        expect(block.getElementsByTagName('mutation')[0].getAttribute('itemcount')).toBe('2');
+        expect(inputNames(block)).toEqual(['OPERAND1', 'OPERAND2']);
+        // The remaining inputs keep the values they had; only the overflow is dropped.
+        expect(shadowField(directShadows(valueElement(block, 'OPERAND2'))[0], 'TEXT')).toBe('b');
+    });
+
+    test('leaves blocks that are already minimal or are not expandable untouched', () => {
+        const minimal = parse(`
+            <block type="operator_or">
+                <mutation itemcount="2"></mutation>
+                <value name="OPERAND1"/>
+                <value name="OPERAND2"/>
+            </block>
+        `);
+        clampExtendableBlockDom({minItems_: 2, inputPrefix_: 'OPERAND'}, minimal);
+        expect(minimal.getElementsByTagName('mutation')[0].getAttribute('itemcount')).toBe('2');
+        expect(inputNames(minimal)).toEqual(['OPERAND1', 'OPERAND2']);
+
+        const say = parse(`
+            <block type="looks_say">
+                <value name="MESSAGE"><shadow type="text"><field name="TEXT">hi</field></shadow></value>
+            </block>
+        `);
+        clampExtendableBlockDom({}, say);
+        expect(inputNames(say)).toEqual(['MESSAGE']);
+        expect(shadowField(directShadows(valueElement(say, 'MESSAGE'))[0], 'TEXT')).toBe('hi');
     });
 });
