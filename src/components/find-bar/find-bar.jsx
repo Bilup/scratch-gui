@@ -27,6 +27,8 @@ export default function NativeFindBar ({vm, locale, activeTabIndex, isPlayerOnly
     const localeRef = useRef(locale);
     localeRef.current = locale;
 
+    const controllerRef = useRef(null);
+
     const state = useMemo(() => ({
         cleanup: null
     }), []);
@@ -65,6 +67,7 @@ export default function NativeFindBar ({vm, locale, activeTabIndex, isPlayerOnly
                 activeTabIndexRef,
                 isPlayerOnlyRef
             });
+            controllerRef.current = findBar;
 
             const installGesturePatch = () => {
                 if (!originalDoBlockClick) return () => {};
@@ -162,6 +165,9 @@ export default function NativeFindBar ({vm, locale, activeTabIndex, isPlayerOnly
             state.cleanup = () => {
                 observer.disconnect();
                 removeGesturePatch();
+                if (controllerRef.current === findBar) {
+                    controllerRef.current = null;
+                }
                 findBar.destroy();
             };
         };
@@ -179,6 +185,12 @@ export default function NativeFindBar ({vm, locale, activeTabIndex, isPlayerOnly
     }, [vm, state]);
 
     useEffect(() => {
+        if (controllerRef.current) {
+            // Lets the controller hide the bar for the new tab and drop the old
+            // tab's result list, so an open dropdown never shows stale rows.
+            controllerRef.current.tabChanged();
+            return;
+        }
         const el = document.querySelector('.mw-native-find-bar');
         if (el) {
             const visible = activeTabIndex === 0 ||

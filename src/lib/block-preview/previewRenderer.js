@@ -121,32 +121,295 @@ const getPreviewKey = blockInstance => {
 };
 
 /**
+ * Appends the attributes of a block's mutation to a cache key, so two custom blocks whose
+ * visible text is the same (same label, different arguments) do not share a preview.
+ * @param {object} block The block to describe.
+ * @param {Array<string|number>} parts The array to append to.
+ */
+const appendMutationKey = (block, parts) => {
+    if (!block || typeof block.mutationToDom !== 'function') return;
+    try {
+        const mutation = block.mutationToDom();
+        const attrs = mutation && mutation.attributes;
+        if (!attrs) return;
+        const values = [];
+        for (let i = 0; i < attrs.length; i++) {
+            values.push(`${attrs[i].name}=${attrs[i].value}`);
+        }
+        values.sort();
+        parts.push(values.join('\u0002'));
+    } catch (error) {
+        // An unreadable mutation leaves the rest of the key intact; a stale match would need
+        // identical visible fields anyway, which is rare enough.
+    }
+};
+
+/**
+ * Describes a block including the mutation of the procedure signature it carries. A define
+ * block keeps its signature on the nested prototype block instead of on itself.
+ * @param {object} block The block to describe.
+ * @param {Array<string|number>} parts The array to append to.
+ */
+const appendBlockMutationKey = (block, parts) => {
+    if (!block) return;
+    appendMutationKey(block, parts);
+    if (block.type !== 'procedures_definition') return;
+    try {
+        const input = typeof block.getInput === 'function' ? block.getInput('custom_block') : null;
+        const proto = input && input.connection && typeof input.connection.targetBlock === 'function' ?
+            input.connection.targetBlock() : null;
+        if (proto) appendMutationKey(proto, parts);
+    } catch (error) {
+        // Same as above: the visible fields still take part in the key.
+    }
+};
+
+/**
+ * Shadow block types that read as an editable input box. Their content is whatever the user
+ * typed into the block, which can be arbitrarily long, so find bar previews replace it with the
+ * default the toolbox gives that input.
+ * @type {Set<string>}
+ */
+const EDITABLE_SHADOW_TYPES = new Set([
+    'text',
+    'math_number',
+    'math_whole_number',
+    'math_integer',
+    'math_positive_number',
+    'math_angle'
+]);
+
+/**
+ * Initial content of each editable shadow block type. Used when the block is not in the toolbox,
+ * e.g. an argument slot of a custom block call.
+ * @type {Object<string, {name: string, value: string}>}
+ */
+const INITIAL_EDITABLE_SHADOW_FIELDS = {
+    text: {name: 'TEXT', value: ''},
+    math_number: {name: 'NUM', value: '0'},
+    math_whole_number: {name: 'NUM', value: '0'},
+    math_integer: {name: 'NUM', value: '0'},
+    math_positive_number: {name: 'NUM', value: '0'},
+    math_angle: {name: 'NUM', value: '90'}
+};
+
+/**
+ * Cache of parsed toolbox defaults, keyed by the toolbox's XML tree. Updating the toolbox
+ * replaces that tree, so the cache invalidates itself.
+ * @type {WeakMap<Element, {blocks: Map, signature: string}>}
+ */
+const paletteDefaultsCache = new WeakMap();
+
+/**
+ * @param {*} node The DOM node to test.
+ * @returns {boolean} True when the node is an element.
+ */
+const isElementNode = node => Boolean(node) && node.nodeType === 1 && Boolean(node.tagName);
+
+/**
+ * @param {*} node The DOM node to describe.
+ * @returns {string} The lower-case tag name, or an empty string.
+ */
+const tagNameOf = node => (node && node.tagName ? node.tagName.toLowerCase() : '');
+
+/**
+ * Reads the editable input defaults the toolbox gives each block, so a find bar preview can
+ * show the same input content as the palette on the left. Only editable shadows (text and
+ * number boxes) are collected; dropdown and colour shadows keep the value chosen in the block.
+ *
+ * The result is keyed by block type and input name. Its `signature` changes whenever a default
+ * changes, which lets preview caches key on it.
+ * @param {Element} tree The toolbox XML tree.
+ * @returns {{blocks: Map<string, Map<string, Element>>, signature: string}} The defaults.
+ */
+const collectPaletteInputDefaults = tree => {
+    const blocks = new Map();
+    const signatureParts = [];
+    if (!tree || typeof tree.getElementsByTagName !== 'function') {
+        return {blocks, signature: ''};
+    }
+
+    const blockElements = tree.getElementsByTagName('block');
+    for (let i = 0; i < blockElements.length; i++) {
+        const blockElement = blockElements[i];
+        const blockType = blockElement.getAttribute('type');
+        if (!blockType) continue;
+
+        const children = blockElement.childNodes;
+        for (let j = 0; j < children.length; j++) {
+            const valueElement = children[j];
+            if (!isElementNode(valueElement) || tagNameOf(valueElement) !== 'value') continue;
+            const inputName = valueElement.getAttribute('name');
+            if (!inputName) continue;
+
+            let shadow = null;
+            for (let k = 0; k < valueElement.childNodes.length; k++) {
+                const node = valueElement.childNodes[k];
+                if (isElementNode(node) && tagNameOf(node) === 'shadow') {
+                    shadow = node;
+                    break;
+                }
+            }
+            if (!shadow) continue;
+            const shadowType = shadow.getAttribute('type');
+            if (!EDITABLE_SHADOW_TYPES.has(shadowType)) continue;
+
+            let entries = blocks.get(blockType);
+            if (!entries) {
+                entries = new Map();
+                blocks.set(blockType, entries);
+            }
+            if (entries.has(inputName)) continue;
+            const template = shadow.cloneNode(true);
+            if (template.removeAttribute) template.removeAttribute('id');
+            entries.set(inputName, template);
+            signatureParts.push(`${blockType}\u0001${inputName}\u0001${shadowType}\u0001${shadow.textContent}`);
+        }
+    }
+    return {blocks, signature: signatureParts.join('\u0002')};
+};
+
+/**
+ * Gets the toolbox's editable input defaults, caching the parsed map per toolbox tree.
+ * @param {*} Blockly The Blockly instance.
+ * @returns {{blocks: Map, signature: string}} The defaults.
+ */
+const getPaletteInputDefaults = Blockly => {
+    const workspace = Blockly && typeof Blockly.getMainWorkspace === 'function' ?
+        Blockly.getMainWorkspace() : null;
+    const tree = workspace && workspace.options ? workspace.options.languageTree : null;
+    if (!tree) return {blocks: new Map(), signature: ''};
+
+    let defaults = paletteDefaultsCache.get(tree);
+    if (!defaults) {
+        defaults = collectPaletteInputDefaults(tree);
+        paletteDefaultsCache.set(tree, defaults);
+    }
+    return defaults;
+};
+
+/**
+ * Resets an editable shadow that the toolbox says nothing about to its block type's initial
+ * content.
+ * @param {Element} shadow The shadow element.
+ */
+const resetEditableShadow = shadow => {
+    const shadowType = shadow.getAttribute('type');
+    const initial = INITIAL_EDITABLE_SHADOW_FIELDS[shadowType];
+    if (!initial) return;
+    const fields = shadow.getElementsByTagName('field');
+    let matched = false;
+    for (let i = 0; i < fields.length; i++) {
+        if (fields[i].getAttribute('name') === initial.name) {
+            fields[i].textContent = initial.value;
+            matched = true;
+        }
+    }
+    if (!matched && !fields.length && shadow.ownerDocument) {
+        const field = shadow.ownerDocument.createElement('field');
+        field.setAttribute('name', initial.name);
+        field.textContent = initial.value;
+        shadow.appendChild(field);
+    }
+};
+
+/**
+ * Applies the toolbox input defaults to one block's `<value>` children. Inputs with a toolbox
+ * default get that shadow (replacing whatever text the block holds), other editable shadows are
+ * reset to their initial content, and non-editable shadows (menus, colours) are left untouched.
+ * @param {Element} blockElement The block element to update.
+ * @param {{blocks: Map, signature: string}} defaults The toolbox defaults.
+ */
+const applyPaletteInputDefaults = (blockElement, defaults) => {
+    if (!blockElement || !defaults || !defaults.blocks) return;
+    const entries = defaults.blocks.get(blockElement.getAttribute('type'));
+    const children = blockElement.childNodes;
+    for (let i = 0; i < children.length; i++) {
+        const child = children[i];
+        if (!isElementNode(child)) continue;
+        const tag = tagNameOf(child);
+        if (tag === 'value') {
+            const inputName = child.getAttribute('name');
+            const template = entries && entries.get(inputName);
+            const oldShadows = [];
+            for (let j = 0; j < child.childNodes.length; j++) {
+                const node = child.childNodes[j];
+                if (isElementNode(node) && tagNameOf(node) === 'shadow') oldShadows.push(node);
+            }
+            if (template) {
+                for (let j = 0; j < oldShadows.length; j++) {
+                    child.removeChild(oldShadows[j]);
+                }
+                const shadow = template.cloneNode(true);
+                if (shadow.removeAttribute) shadow.removeAttribute('id');
+                child.insertBefore(shadow, child.firstChild);
+            } else {
+                for (let j = 0; j < oldShadows.length; j++) {
+                    resetEditableShadow(oldShadows[j]);
+                }
+            }
+        } else if (tag === 'statement' || tag === 'next') {
+            for (let j = 0; j < child.childNodes.length; j++) {
+                const node = child.childNodes[j];
+                if (!isElementNode(node)) continue;
+                const nestedTag = tagNameOf(node);
+                if (nestedTag === 'block' || nestedTag === 'shadow') {
+                    applyPaletteInputDefaults(node, defaults);
+                }
+            }
+        }
+    }
+};
+
+/**
+ * Appends what a block looks like in a preview: its type, the fields it reads and its mutation.
+ * @param {object} block The block to describe.
+ * @param {Array<string|number>} parts The array to append to.
+ * @param {boolean} normalizeInputs True when editable input shadows are normalized.
+ */
+const appendBlockPreviewKey = (block, parts, normalizeInputs) => {
+    try {
+        parts.push(block.type);
+        const inputList = block.inputList || [];
+        for (let j = 0; j < inputList.length; j++) {
+            const input = inputList[j];
+            const fieldRow = input.fieldRow || [];
+            for (let k = 0; k < fieldRow.length; k++) {
+                const field = fieldRow[k];
+                parts.push(typeof field.getText === 'function' ? String(field.getText()) : '');
+            }
+            const child = input.connection && typeof input.connection.targetBlock === 'function' ?
+                input.connection.targetBlock() : null;
+            if (!child || typeof child.isShadow !== 'function' || !child.isShadow()) continue;
+            // Editable shadows are replaced by the palette default, so their current text does
+            // not change how the preview looks. Menus and colours are kept and do.
+            if (normalizeInputs && EDITABLE_SHADOW_TYPES.has(child.type)) continue;
+            appendBlockPreviewKey(child, parts, normalizeInputs);
+        }
+        appendBlockMutationKey(block, parts);
+    } catch (error) {
+        // Anything that can not be described gets its own key, so it is never served stale.
+        nextTypeKey++;
+        parts.push(`unknown-${nextTypeKey}`);
+    }
+};
+
+/**
  * Gets a key describing exactly what a preview of an existing block will look like. Unlike
  * {@link getPreviewKey} this describes the text the block currently reads as, which is all that
  * changes its appearance once the block itself exists.
  * @param {Array<object>} blocks The blocks that go into the preview, the block itself first.
  * @param {string} theme The theme the preview was rendered with.
+ * @param {string} [suffix] Extra key part, e.g. the palette defaults signature.
+ * @param {boolean} [normalizeInputs] True when editable inputs were replaced by palette
+ *   defaults and their actual text therefore does not change the preview.
  * @returns {string} The cache key.
  */
-const getWorkspacePreviewKey = (blocks, theme) => {
+const getWorkspacePreviewKey = (blocks, theme, suffix, normalizeInputs) => {
     const parts = [theme || ''];
+    if (suffix) parts.push(suffix);
     for (let i = 0; i < blocks.length; i++) {
-        const block = blocks[i];
-        try {
-            parts.push(block.type);
-            const inputList = block.inputList || [];
-            for (let j = 0; j < inputList.length; j++) {
-                const fieldRow = inputList[j].fieldRow || [];
-                for (let k = 0; k < fieldRow.length; k++) {
-                    const field = fieldRow[k];
-                    parts.push(typeof field.getText === 'function' ? String(field.getText()) : '');
-                }
-            }
-        } catch (error) {
-            // Anything that can not be described gets its own key, so it is never served stale.
-            nextTypeKey++;
-            parts.push(`unknown-${nextTypeKey}`);
-        }
+        appendBlockPreviewKey(blocks[i], parts, normalizeInputs);
     }
     return parts.join('\u0001');
 };
@@ -373,9 +636,11 @@ const startPreviewClone = (blocks, container) => {
  * @param {*} workspaceBlock The block to copy.
  * @param {SVGElement} container The SVG element to render into.
  * @param {*} Blockly The Blockly instance.
+ * @param {object} [paletteDefaults] Toolbox input defaults, when editable inputs should read
+ *   the same as in the palette.
  * @returns {{holder: SVGElement, content: SVGElement}|null} The unmeasured preview.
  */
-const startScriptFreeCopy = (workspaceBlock, container, Blockly) => {
+const startScriptFreeCopy = (workspaceBlock, container, Blockly, paletteDefaults) => {
     const xml = Blockly.Xml;
     if (!xml || typeof xml.blockToDom !== 'function' || typeof xml.domToBlock !== 'function') {
         return null;
@@ -391,6 +656,7 @@ const startScriptFreeCopy = (workspaceBlock, container, Blockly) => {
         const dom = xml.blockToDom(workspaceBlock, true);
         if (!dom) return null;
         stripScriptElements(dom);
+        if (paletteDefaults) applyPaletteInputDefaults(dom, paletteDefaults);
         copy = xml.domToBlock(dom, workspace);
         if (!copy) return null;
         if (typeof copy.initSvg === 'function' && !copy.getSvgRoot()) copy.initSvg();
@@ -549,10 +815,13 @@ const renderPreviewBlock = (blockInstance, container, Blockly) => {
  * @param {object} workspaceBlock The Blockly block to render.
  * @param {SVGElement} container The SVG element to render the block into.
  * @param {*} Blockly The Blockly instance.
+ * @param {object} [options] Preview options.
+ * @param {boolean} [options.paletteInputDefaults] When true, editable input boxes show the
+ *   defaults the toolbox palette gives the block instead of the project's own values.
  * @returns {object|null} The rendered block, or null when the block is not rendered (deferred
  *   scripts), has no size, or the container is not visible.
  */
-const renderWorkspaceBlockPreview = (workspaceBlock, container, Blockly) => {
+const renderWorkspaceBlockPreview = (workspaceBlock, container, Blockly, options) => {
     if (!Blockly || !workspaceBlock || !container || typeof container.appendChild !== 'function') {
         return null;
     }
@@ -561,18 +830,22 @@ const renderWorkspaceBlockPreview = (workspaceBlock, container, Blockly) => {
 
     refreshPreviewTheme(Blockly);
 
+    const paletteDefaults = options && options.paletteInputDefaults ?
+        getPaletteInputDefaults(Blockly) : null;
+    const suffix = paletteDefaults ? `palette:${paletteDefaults.signature}` : '';
+
     // The preview is always rebuilt from the block's own XML instead of cloned out of the editor,
     // for two reasons. A loop or condition outline is drawn around the body it had, so a clone
     // with the body removed would leave an empty shape the size of the original script. And a
     // clone brings along the expressions plugged into the block's inputs, which a row that stands
     // for a single block should not show. Only the block's own fields decide how it looks, so
     // only those go into the cache key.
-    const key = getWorkspacePreviewKey([workspaceBlock], themeSignature);
+    const key = getWorkspacePreviewKey([workspaceBlock], themeSignature, suffix, Boolean(paletteDefaults));
 
     const cached = takeCachedPreview(key, container);
     if (cached) return cached;
 
-    const draft = startScriptFreeCopy(workspaceBlock, container, Blockly);
+    const draft = startScriptFreeCopy(workspaceBlock, container, Blockly, paletteDefaults);
     const rendered = finishPreview(draft, container);
     if (!rendered) return null;
 
@@ -591,9 +864,11 @@ if (typeof document !== 'undefined' && document.fonts && document.fonts.ready) {
  * @param {string} blockType The block opcode.
  * @param {object} fields The field values the block carries.
  * @param {string} theme The theme the preview was rendered with.
+ * @param {object} [mutation] Mutation data for custom blocks.
+ * @param {string} [suffix] Extra key part, e.g. the palette defaults signature.
  * @returns {string} The cache key.
  */
-const getBlockTypePreviewKey = (blockType, fields, theme) => {
+const getBlockTypePreviewKey = (blockType, fields, theme, mutation, suffix) => {
     const parts = [theme || '', 'type', blockType];
     if (fields && typeof fields === 'object') {
         const names = Object.keys(fields).sort();
@@ -607,7 +882,43 @@ const getBlockTypePreviewKey = (blockType, fields, theme) => {
             }
         }
     }
+    if (mutation && typeof mutation === 'object') {
+        const names = Object.keys(mutation)
+            .filter(name => name !== 'tagName' && name !== 'children')
+            .sort();
+        for (let i = 0; i < names.length; i++) {
+            parts.push(`${names[i]}=${String(mutation[names[i]])}`);
+        }
+    }
+    if (suffix) parts.push(suffix);
     return parts.join('\u0001');
+};
+
+/**
+ * Writes a VM/workspace mutation record onto a freshly created block, so custom blocks read as
+ * their signature (name and argument slots) rather than as an empty shell.
+ * @param {*} block The block to configure.
+ * @param {object} mutation The mutation record (attributes of the `<mutation>` element).
+ * @returns {boolean} True when the block accepted the mutation.
+ */
+const applyMutationValues = (block, mutation) => {
+    if (!block || !mutation || typeof mutation !== 'object') return false;
+    if (typeof block.domToMutation !== 'function' || typeof document === 'undefined') return false;
+    try {
+        const element = document.createElement('mutation');
+        const names = Object.keys(mutation);
+        for (let i = 0; i < names.length; i++) {
+            const name = names[i];
+            if (name === 'tagName' || name === 'children') continue;
+            const value = mutation[name];
+            if (value === null || typeof value === 'undefined') continue;
+            element.setAttribute(name, String(value));
+        }
+        block.domToMutation(element);
+        return true;
+    } catch (error) {
+        return false;
+    }
 };
 
 /**
@@ -640,6 +951,57 @@ const applyFieldValues = (block, fields) => {
 };
 
 /**
+ * Attaches the toolbox's editable input defaults to a block that was just created in code. Each
+ * shadow block is created, given the palette value and connected like the toolbox does it, so
+ * the preview reads the same as the palette entry. Inputs already holding a block are left alone.
+ * @param {*} block The block to give input shadows to.
+ * @param {{blocks: Map, signature: string}} defaults The toolbox defaults.
+ * @param {*} workspace The workspace to create the shadow blocks in.
+ * @returns {Array<*>} The shadow blocks that were created.
+ */
+const attachPaletteShadows = (block, defaults, workspace) => {
+    const added = [];
+    const entries = defaults && defaults.blocks ? defaults.blocks.get(block.type) : null;
+    if (!entries || !workspace || typeof workspace.newBlock !== 'function') return added;
+
+    entries.forEach((template, inputName) => {
+        const input = typeof block.getInput === 'function' ? block.getInput(inputName) : null;
+        if (!input || !input.connection) return;
+        const existing = typeof input.connection.targetBlock === 'function' ?
+            input.connection.targetBlock() : null;
+        if (existing) return;
+        const shadowType = template.getAttribute('type');
+        if (!shadowType) return;
+
+        let shadow = null;
+        try {
+            shadow = workspace.newBlock(shadowType);
+            const fields = template.getElementsByTagName('field');
+            for (let i = 0; i < fields.length; i++) {
+                const fieldName = fields[i].getAttribute('name');
+                if (!fieldName) continue;
+                try {
+                    shadow.setFieldValue(fields[i].textContent, fieldName);
+                } catch (error) {
+                    // A field the shadow block does not have keeps its default.
+                }
+            }
+            if (typeof shadow.setShadow === 'function') shadow.setShadow(true);
+            if (typeof input.connection.setShadowDom === 'function') {
+                const shadowDom = template.cloneNode(true);
+                if (shadowDom.removeAttribute) shadowDom.removeAttribute('id');
+                input.connection.setShadowDom(shadowDom);
+            }
+            if (shadow.outputConnection) input.connection.connect(shadow.outputConnection);
+            added.push(shadow);
+        } catch (error) {
+            if (shadow && shadow.workspace) shadow.dispose(false, false);
+        }
+    });
+    return added;
+};
+
+/**
  * Renders a block type without needing an instance of it in the workspace. This covers the rows
  * that have no block to clone: scripts the editor has unloaded because they are off screen, and
  * entries that stand for a variable or a list rather than for one block in a script.
@@ -650,9 +1012,14 @@ const applyFieldValues = (block, fields) => {
  * @param {object} fields Field values to write onto the block, keyed by field name.
  * @param {SVGElement} container The SVG element to render the block into.
  * @param {*} Blockly The Blockly instance.
+ * @param {object} [mutation] Mutation data for custom blocks (procedures_definition /
+ *   procedures_call), so their signature and argument slots are drawn.
+ * @param {object} [options] Preview options.
+ * @param {boolean} [options.paletteInputDefaults] When true, editable input boxes show the
+ *   defaults the toolbox palette gives the block instead of the project's own values.
  * @returns {object|null} The rendered block, or null when the type can not be rendered.
  */
-const renderBlockTypePreview = (blockType, fields, container, Blockly) => {
+const renderBlockTypePreview = (blockType, fields, container, Blockly, mutation, options) => {
     if (!Blockly || !blockType || !container || typeof container.appendChild !== 'function') {
         return null;
     }
@@ -666,11 +1033,17 @@ const renderBlockTypePreview = (blockType, fields, container, Blockly) => {
 
     refreshPreviewTheme(Blockly);
 
-    const key = getBlockTypePreviewKey(blockType, fields, themeSignature);
+    const paletteDefaults = options && options.paletteInputDefaults ?
+        getPaletteInputDefaults(Blockly) : null;
+    const suffix = paletteDefaults ? `palette:${paletteDefaults.signature}` : '';
+
+    const key = getBlockTypePreviewKey(blockType, fields, themeSignature, mutation, suffix);
     const cached = takeCachedPreview(key, container);
     if (cached) return cached;
 
     let block = null;
+    let prototypeBlock = null;
+    let shadowBlocks = [];
     let draft = null;
 
     // Building a preview must never reach the project or its undo history.
@@ -678,6 +1051,31 @@ const renderBlockTypePreview = (blockType, fields, container, Blockly) => {
     try {
         block = workspace.newBlock(blockType);
         applyFieldValues(block, fields);
+        if (mutation) {
+            if (blockType === 'procedures_definition') {
+                // A define block carries its signature in a nested prototype block: the
+                // procedure name and argument slots live there, not in fields of the hat.
+                prototypeBlock = workspace.newBlock('procedures_prototype');
+                applyMutationValues(prototypeBlock, mutation);
+                if (typeof prototypeBlock.initSvg === 'function') prototypeBlock.initSvg();
+                if (typeof prototypeBlock.render === 'function') prototypeBlock.render();
+                const input = typeof block.getInput === 'function' ?
+                    block.getInput('custom_block') : null;
+                if (input && input.connection && prototypeBlock.previousConnection) {
+                    input.connection.connect(prototypeBlock.previousConnection);
+                }
+            } else {
+                applyMutationValues(block, mutation);
+            }
+        }
+        if (paletteDefaults) {
+            shadowBlocks = attachPaletteShadows(block, paletteDefaults, workspace);
+            for (let i = 0; i < shadowBlocks.length; i++) {
+                const shadow = shadowBlocks[i];
+                if (typeof shadow.initSvg === 'function') shadow.initSvg();
+                if (typeof shadow.render === 'function') shadow.render();
+            }
+        }
         if (typeof block.initSvg === 'function') block.initSvg();
         if (typeof block.render === 'function') block.render();
         // A block created this way only ever carries its own inputs, never a script, so every
@@ -689,6 +1087,11 @@ const renderBlockTypePreview = (blockType, fields, container, Blockly) => {
         return null;
     } finally {
         if (block && block.workspace) block.dispose(false, false);
+        for (let i = 0; i < shadowBlocks.length; i++) {
+            const shadow = shadowBlocks[i];
+            if (shadow && shadow.workspace) shadow.dispose(false, false);
+        }
+        if (prototypeBlock && prototypeBlock.workspace) prototypeBlock.dispose(false, false);
         Blockly.Events.enable();
     }
 
@@ -705,5 +1108,7 @@ export {
     renderBlockTypePreview,
     beginPreviewBatch,
     clearPreviewCache,
+    collectPaletteInputDefaults,
+    applyPaletteInputDefaults,
     BLOCK_ROW_INSET
 };

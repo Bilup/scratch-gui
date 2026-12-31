@@ -934,10 +934,9 @@ const TARGET_CSS = {
        container 挂在 ul[class*=gui_tab-list_] 上 → 祖先链是
          .editor-wrapper → .flex-wrapper → .body-wrapper(gui_body-wrapper, $ui-primary 实色)
        下拉是 position:absolute 从积木画布区域弹出，底下是画布/编辑器实色 → 自承载玻璃成立。
-       注意 .sa-find-input:focus 铺的是 $ui-white（深色 #111111）—— 它是输入框，
-       按既有判定边界归为控件保留；但它在玻璃下拉的同一条轴上会形成"玻璃条 + 实底输入框"的断层，
-       这里只统一普通态与 hover，focus 态一并纳入（否则点一下就闪回纯黑）。 */
-        .sa-find-dropdown {
+       面板外壳是 .sa-find-panel（列表 / 空态 / 页脚共用一块表面），玻璃铺在它上面；
+       输入框 .sa-find-input 同 [S-3] 旧判定：普通态与 focus 一并纳入，避免焦点切换时闪回纯黑。 */
+        .sa-find-panel {
             background-color: var(--fg-glass) !important;
             background: var(--fg-glass) !important;
             backdrop-filter: var(--fg-filter) !important;
@@ -948,16 +947,22 @@ const TARGET_CSS = {
             background-color: var(--fg-glass-card) !important;
             background: var(--fg-glass-card) !important;
         }
-        /* 下拉里的整行 hover/selected 底板。
-           源样式在 Dropdown.js 生成的行上：<li class="sa-block-color sa-block-color-xxx">
-           由 .sa-block-color:hover / .sel 铺 var(--sa-block-bright-background)
-           —— 是**按积木分类的品牌色实底**，也是"光标停在哪行 / 选中了哪行"的唯一指示。
-           主题原来把它压成 cardGlass：同色玻璃在黑色下拉上等于看不见，
-           既没了状态反馈、也丢了分类色。改为按分类色混透（保留色相，仍是玻璃）。 */
-        .sa-find-dropdown > li:hover,
-        .sa-find-dropdown > li.sel {
-            background-color: color-mix(in srgb, var(--sa-block-bright-background, #4c97ff) 45%, transparent) !important;
-            background: color-mix(in srgb, var(--sa-block-bright-background, #4c97ff) 45%, transparent) !important;
+        /* 吸顶分组头必须完全盖住滚到它下面的行。纯玻璃底是半透明的，行文字会从组头下透出来
+           （而且面板自身已有 backdrop-filter，成为 backdrop root，组头上的 backdrop-filter
+           并不能可靠地模糊这些行）。这里用"主题面板实底 + 一层玻璃色"合成不透明底色：
+           既挡得住滚动行，又不会在玻璃面板上切出一条突兀的纯色横条。 */
+        .sa-find-section > .sa-find-group {
+            background-color: var(--ui-modal-background) !important;
+            background-image: linear-gradient(var(--fg-glass), var(--fg-glass)) !important;
+            backdrop-filter: none !important;
+            -webkit-backdrop-filter: none !important;
+        }
+        /* 行 hover/selected 底板：由行自己携带的分类色 --sa-find-row-color 混透，
+           保留"光标停在哪行 / 选中了哪行"的分类色反馈（不改回同色玻璃）。 */
+        .sa-find-dropdown li.sa-find-item:hover,
+        .sa-find-dropdown li.sa-find-item.sel {
+            background-color: color-mix(in srgb, var(--sa-find-row-color, #4c97ff) 40%, transparent) !important;
+            background: color-mix(in srgb, var(--sa-find-row-color, #4c97ff) 40%, transparent) !important;
         }
 
 /* [S-4] 角色文件夹（sprite-folders）的右键菜单
