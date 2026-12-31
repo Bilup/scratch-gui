@@ -87,7 +87,25 @@
     --sa-block-field-background: var(--editorTheme3-more-field, #ff3355);
 }
 
-/* Find bar */
+/* Categories the old theme mapping left without a colour: extension blocks (pen, music, ...)
+   and anything that does not belong to a core category. */
+:global(.sa-block-color-pen),
+:global(.sa-block-color-extensions) {
+    --sa-block-background-primary: var(--editorTheme3-pen-primary, #0fbd8c);
+    --sa-block-background-secondary: var(--editorTheme3-pen-secondary, #0da57a);
+    --sa-block-background-tertiary: var(--editorTheme3-pen-tertiary, #0b8e69);
+    --sa-block-field-background: var(--editorTheme3-pen-field, #0b8e69);
+}
+
+:global(.sa-block-color-other),
+:global(.sa-block-color-strings) {
+    --sa-block-background-primary: var(--editorTheme3-other-primary, #ffab19);
+    --sa-block-background-secondary: var(--editorTheme3-other-secondary, #ec9c13);
+    --sa-block-background-tertiary: var(--editorTheme3-other-tertiary, #cf8b17);
+    --sa-block-field-background: var(--editorTheme3-other-field, #cf8b17);
+}
+
+/* Find bar (top bar search field + result panel) */
 :global(.sa-find-bar) {
     display: flex;
     flex-direction: row;
@@ -135,52 +153,47 @@
     display: none;
 }
 
+:global(.sa-find-input-wrap) {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+
 :global(.sa-find-input) {
+    position: relative;
+    z-index: 1;
     width: 100%;
     height: 100%;
     box-sizing: border-box !important;
 
-    border-radius: 5px;
+    border-radius: 8px;
     font-size: 0.75rem;
-    padding: 0 60px 0 2.4rem;
+    padding: 0 2rem 0 2.25rem;
     background: var(--ui-tertiary, #e6f3ff);
     border: 1px solid var(--ui-black-transparent, rgba(0, 0, 0, 0.15));
-    color: var(--text-primary-transparent, rgba(87, 94, 117, 0.6));
-    transition: all 0.2s ease;
+    color: var(--text-primary, #575e75);
+    transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+:global(.sa-find-input::placeholder) {
+    color: var(--text-primary, #575e75);
+    opacity: 0.55;
 }
 
 :global(.sa-find-input:focus) {
     background: var(--ui-white, #ffffff);
     color: var(--text-primary, #575e75);
     border-color: var(--looks-secondary, #4c97ff);
-    box-shadow: 0 0 0 2px var(--looks-transparent, rgba(76, 151, 255, 0.25));
+    box-shadow: 0 0 0 3px var(--looks-transparent, rgba(76, 151, 255, 0.25));
     outline: none;
 }
-
-
 
 :global(.sa-find-input:hover) {
     border-color: var(--looks-secondary, #4c97ff);
 }
 
-:global(.sa-find-dropdown) {
-    display: none;
-    position: absolute;
-    top: calc(100% + 4px);
-    left: 0;
-    width: 100%;
-    padding: 0.2em 0;
-    font-size: 0.75rem;
-    line-height: 1;
-    overflow-y: auto;
-    min-height: 128px;
-    max-height: 65vh;
-    user-select: none;
-    background-color: var(--ui-modal-background);
-    box-shadow: 0px 4px 8px 1px rgba(0, 0, 0, 0.2);
-    border-radius: 6px;
-    z-index: 1000;
-    outline: 1px solid var(--ui-black-transparent);
+:global(.sa-find-input::-webkit-search-cancel-button) {
+    cursor: pointer;
 }
 
 /* gui.css loads after this module, so important is needed for overrides */
@@ -192,75 +205,285 @@
     flex-grow: 0 !important;
 }
 
-:global(.sa-find-dropdown-out.visible > .sa-find-dropdown) {
-    display: block;
-}
-
-:global(.sa-find-dropdown > li) {
-    display: block;
-    padding: 0.5em 0.3em;
-    white-space: nowrap;
-    margin: 0;
-    font-weight: bold;
-    text-overflow: ellipsis;
+/* Result panel. It is wider than the input and only as tall as its rows need it to be. */
+:global(.sa-find-panel) {
+    display: none;
+    flex-direction: column;
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    z-index: 1000;
+    box-sizing: border-box;
+    width: max(100%, 340px);
+    max-width: min(420px, calc(100vw - 16px));
+    max-height: min(60vh, 460px);
     overflow: hidden;
+    background-color: var(--ui-modal-background, #ffffff);
+    border: 1px solid var(--ui-black-transparent, rgba(0, 0, 0, 0.14));
+    border-radius: 12px;
+    box-shadow: 0 14px 34px rgba(0, 0, 0, 0.22), 0 3px 8px rgba(0, 0, 0, 0.12);
 }
 
-/* Rows the find bar draws as real blocks, using the same renderer as the middle click popup.
-   The block brings its own colours and typography, so these rows only keep the layout. */
-:global(.sa-find-dropdown > li.sa-find-block-row) {
-    /* The find bar shows and hides rows with an inline `display`, which no stylesheet rule here can
-       win against, so the row stays a block and the counter is anchored to it with position
-       instead of being laid out as a flex item. */
+:global(.sa-find-dropdown-out.visible > .sa-find-panel) {
+    display: flex;
+}
+
+:global(.sa-find-dropdown) {
     position: relative;
-    padding: 0.35em 0.3em;
-    font-weight: normal;
-    text-overflow: clip;
-}
-
-:global(.sa-find-dropdown > li.sa-find-block-row::before) {
-    content: none;
-}
-
-:global(.sa-find-dropdown > li.sa-find-block-row > .sa-find-block-preview) {
     display: block;
-    max-width: 100%;
+    flex: 1 1 auto;
+    min-height: 0;
+    margin: 0;
+    padding: 4px;
+    list-style: none;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    font-size: 12px;
+    line-height: 1.35;
+    user-select: none;
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--text-primary, #575e75) 28%, transparent) transparent;
 }
 
-/* Keeps the match counter on the block's line, at the right hand end of the row, instead of
-   letting it wrap onto a line of its own below the block. */
-:global(.sa-find-dropdown > li.sa-find-block-row > .sa-find-carousel) {
-    top: 0;
-    bottom: 0;
-    right: 0.3em;
+:global(.sa-find-dropdown)::-webkit-scrollbar {
+    width: 8px;
+}
+
+:global(.sa-find-dropdown)::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+:global(.sa-find-dropdown)::-webkit-scrollbar-thumb {
+    border: 2px solid transparent;
+    border-radius: 999px;
+    background-color: color-mix(in srgb, var(--text-primary, #575e75) 28%, transparent);
+    background-clip: content-box;
+}
+
+:global(.sa-find-dropdown)::-webkit-scrollbar-thumb:hover {
+    background-color: color-mix(in srgb, var(--text-primary, #575e75) 45%, transparent);
+}
+
+/* One row: a compact flex line. Text rows get a category dot; block rows show the real block.
+   The height is pinned because Dropdown.js virtualises the list with a fixed ROW_HEIGHT = 30
+   (row positions and the scroll placeholders are computed, not measured). */
+:global(.sa-find-dropdown li.sa-find-item) {
+    --sa-find-row-color: var(--sa-block-background-primary, var(--looks-secondary, #4c97ff));
+
     display: flex;
     align-items: center;
-}
-
-/* The frosted glass theme paints this row for every li, see [S-3] in lib/bl-frosted-glass.js. */
-:global(.sa-find-dropdown > li.sa-find-block-row:hover),
-:global(.sa-find-dropdown > li.sa-find-block-row.sel) {
-    background-color: var(--ui-tertiary, rgba(0, 0, 0, 0.08));
-}
-
-:global(.sa-find-code-result) {
-    display: flex;
-    align-items: baseline;
-    gap: 0.5rem;
-    font-weight: normal !important;
+    gap: 8px;
+    box-sizing: border-box;
+    height: 30px;
+    margin: 0;
+    padding: 0 8px;
+    border-radius: 7px;
+    white-space: nowrap;
+    overflow: hidden;
+    font-weight: 500;
     color: var(--text-primary, #575e75);
-    font-family: ui-monospace, Menlo, Consolas, monospace;
+    cursor: pointer;
+    transition: background-color 0.12s ease;
 }
 
-:global(.sa-find-code-result:hover),
-:global(.sa-find-code-result.sel) {
-    background: var(--ui-tertiary, #d9e3f2);
+:global(.sa-find-dropdown li.sa-find-item:not(.sa-find-block-row):not(.sa-find-code-result)::before) {
+    content: "";
+    flex: 0 0 auto;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background-color: var(--sa-find-row-color, var(--looks-secondary, #4c97ff));
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--sa-find-row-color, #4c97ff) 18%, transparent);
+}
+
+:global(.sa-find-dropdown li.sa-find-item:hover) {
+    background-color: var(--ui-tertiary, rgba(76, 151, 255, 0.1));
+    background-color: color-mix(in srgb, var(--sa-find-row-color, #4c97ff) 10%, var(--ui-tertiary, transparent));
+}
+
+/* Selected row: tint only. A left-hand marker bar reads as a stray box on rows that hold
+   real block previews, so selection is expressed by the row background alone. */
+:global(.sa-find-dropdown li.sa-find-item.sel) {
+    background-color: rgba(76, 151, 255, 0.16);
+    background-color: color-mix(in srgb, var(--sa-find-row-color, #4c97ff) 18%, transparent);
+}
+
+:global(.sa-find-dropdown li.sa-find-item.sel:hover) {
+    background-color: color-mix(in srgb, var(--sa-find-row-color, #4c97ff) 22%, transparent);
+}
+
+:global(.sa-find-row-label) {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+:global(.sa-find-row-meta) {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 45%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 10px;
+    font-weight: 500;
+    opacity: 0.65;
+}
+
+:global(.sa-find-row-meta:empty) {
+    display: none;
+}
+
+/* Rows drawn as real blocks reuse the editor renderer; they stay on one compact line. */
+:global(.sa-find-dropdown li.sa-find-block-row) {
+    padding: 0 8px;
+}
+
+:global(.sa-find-dropdown li.sa-find-block-row > .sa-find-row-label) {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+:global(.sa-find-block-preview) {
+    display: block;
+    flex: 0 1 auto;
+    max-width: 100%;
+    height: auto;
+}
+
+/* Each group sits in its own section so its header only sticks while that group is on screen;
+   the next section pushes it out instead of stacking headers on top of each other. */
+:global(.sa-find-section),
+:global(.sa-find-section-list) {
+    display: block;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+/* No vertical spacing between sections: Dropdown.js assumes each section is exactly
+   HEADER_SPACE + rows * ROW_HEIGHT tall when it computes scroll offsets. */
+:global(.sa-find-section + .sa-find-section) {
+    margin-top: 0;
+}
+
+/* Group headers: small, sticky, and they count how many rows of that group are shown.
+   The header must stay opaque: a transparent background lets the rows scrolling underneath
+   show through the label text. Height + bottom margin must add up to HEADER_SPACE = 30. */
+:global(.sa-find-section > .sa-find-group) {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    box-sizing: border-box;
+    height: 28px;
+    margin: 0 0 2px;
+    padding: 0 8px;
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 1.2;
+    letter-spacing: 0.04em;
+    color: var(--text-primary, #575e75);
+    background-color: var(--ui-modal-background, #ffffff);
+    pointer-events: none;
+}
+
+:global(.sa-find-group-label) {
+    opacity: 0.72;
+}
+
+:global(.sa-find-group-count) {
+    min-width: 16px;
+    padding: 0 5px;
+    border-radius: 999px;
+    background-color: color-mix(in srgb, var(--text-primary, #575e75) 16%, transparent);
+    font-size: 9.5px;
+    font-weight: 600;
+    line-height: 15px;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+    opacity: 0.95;
+}
+
+/* Search result highlight */
+:global(.sa-find-dropdown li b) {
+    padding: 0 1px;
+    border-radius: 3px;
+    background-color: rgba(255, 214, 102, 0.35);
+    color: inherit;
+    font-weight: 700;
+}
+
+:global(.sa-find-opcode) {
+    display: inline-block;
+    max-width: 200px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    vertical-align: bottom;
+    font-size: 0.92em;
+    opacity: 0.7;
+}
+
+/* Carousel for rows that represent several places in the project */
+:global(.sa-find-carousel) {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 1px;
+    padding: 1px 2px;
+    border-radius: 999px;
+    background-color: color-mix(in srgb, var(--sa-find-row-color, #4c97ff) 14%, transparent);
+    font-size: 10px;
+    font-weight: 600;
+    line-height: 1;
+    color: var(--text-primary, #575e75);
+    white-space: nowrap;
+}
+
+:global(.sa-find-carousel-count) {
+    min-width: 24px;
+    padding: 0 1px;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+    opacity: 0.85;
+}
+
+:global(.sa-find-carousel-control) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    font-size: 13px;
+    line-height: 1;
+    cursor: pointer;
+    opacity: 0.75;
+    transition: background-color 0.12s ease, opacity 0.12s ease;
+}
+
+:global(.sa-find-carousel-control:hover) {
+    background-color: color-mix(in srgb, var(--sa-find-row-color, #4c97ff) 30%, transparent);
+    opacity: 1;
+}
+
+/* Code search results (Monaco tab) */
+:global(.sa-find-dropdown li.sa-find-code-result) {
+    gap: 8px;
+    font-family: ui-monospace, Menlo, Consolas, monospace;
+    font-weight: 500;
 }
 
 :global(.sa-find-code-where) {
     flex: 0 0 auto;
-    opacity: 0.7;
-    font-size: 0.9em;
+    font-size: 10px;
+    opacity: 0.65;
 }
 
 :global(.sa-find-code-preview) {
@@ -271,19 +494,123 @@
     white-space: nowrap;
 }
 
-:global(.sa-find-dropdown > li > b) {
-    background-color: #aaffaa;
-    color: black;
+/* Empty state */
+:global(.sa-find-empty) {
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    padding: 20px 14px 22px;
+    box-sizing: border-box;
+    text-align: center;
+    color: var(--text-primary, #575e75);
 }
 
-:global(.sa-find-dropdown > li:hover),
-:global(.sa-find-dropdown > li.sel) {
-    color: var(--sa-block-text-on-bright-background);
+:global(.sa-find-empty[hidden]) {
+    display: none !important;
+}
+
+:global(.sa-find-dropdown-out.visible > .sa-find-panel > .sa-find-empty:not([hidden])) {
+    display: flex;
+}
+
+:global(.sa-find-empty svg) {
+    margin-bottom: 2px;
+    opacity: 0.4;
+}
+
+:global(.sa-find-empty-title) {
+    font-size: 12px;
+    font-weight: 600;
+    opacity: 0.82;
+}
+
+:global(.sa-find-empty-hint) {
+    font-size: 10.5px;
+    opacity: 0.55;
+}
+
+:global(.sa-find-dropdown-out.sa-find-no-results > .sa-find-panel > .sa-find-dropdown),
+:global(.sa-find-dropdown-out.sa-find-no-results > .sa-find-panel > .sa-find-footer) {
+    display: none;
+}
+
+/* Footer: result count + keyboard hints */
+:global(.sa-find-footer) {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex: 0 0 auto;
+    padding: 5px 10px;
+    border-top: 1px solid var(--ui-black-transparent, rgba(0, 0, 0, 0.1));
+    border-top-color: color-mix(in srgb, var(--text-primary, #575e75) 12%, transparent);
+    font-size: 10px;
+    line-height: 1.4;
+    color: var(--text-primary, #575e75);
+    white-space: nowrap;
+}
+
+:global(.sa-find-footer[hidden]) {
+    display: none !important;
+}
+
+:global(.sa-find-footer-count) {
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    opacity: 0.8;
+}
+
+:global(.sa-find-footer-hints) {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    opacity: 0.58;
+}
+
+/* Modifier buttons that appear next to the input while it is focused */
+:global(.sa-find-controls) {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+}
+
+:global(.sa-find-toggle) {
+    min-width: 28px;
+    height: 28px;
+    padding: 0 6px;
+    border: 1px solid var(--ui-black-transparent, rgba(0, 0, 0, 0.15));
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text-primary, #575e75);
+    opacity: 0.85;
+    font-size: 11px;
+    font-weight: 700;
     cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
 }
 
-:global(.sa-find-dropdown > li::before) {
-    content: "\25CF ";
+:global(.sa-find-toggle:hover) {
+    background-color: var(--ui-tertiary, rgba(0, 0, 0, 0.06));
+    border-color: var(--looks-secondary, #4c97ff);
+    opacity: 1;
+}
+
+:global(.sa-find-toggle-active) {
+    background: var(--looks-secondary, #4c97ff);
+    border-color: transparent;
+    color: #ffffff;
+    opacity: 1;
+}
+
+:global(.sa-find-toggle-active:hover) {
+    background: var(--looks-secondary, #4c97ff);
+    color: #ffffff;
 }
 
 :global(.sa-find-icon) {
@@ -297,7 +624,15 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    color: var(--text-primary, #575e75);
+    opacity: 0.55;
     z-index: 5;
+    transition: color 0.15s ease, opacity 0.15s ease;
+}
+
+:global(.sa-find-wrapper:focus-within .sa-find-icon) {
+    color: var(--looks-secondary, #4c97ff);
+    opacity: 1;
 }
 
 :global(.sa-find-icon svg) {
@@ -308,103 +643,14 @@
     display: block;
 }
 
-:global(.sa-find-input) {
-    position: relative;
-    z-index: 1;
-}
-
-:global(.sa-find-dropdown .sa-block-color) {
-    color: var(--sa-block-colored-text);
-}
-
-:global(.sa-find-dropdown .sa-block-color:hover),
-:global(.sa-find-dropdown .sa-block-color.sel) {
-    background-color: var(--sa-block-bright-background);
-}
-
-:global(.sa-find-dropdown .sa-find-flag) {
-    /* The green flag hat is an Events block, so use the events category
-       colour instead of the operators green. */
-    color: var(--events-primary, var(--editorTheme3-events-primary, #ffab19));
-}
-
-:global(.sa-find-dropdown .sa-find-flag:hover),
-:global(.sa-find-dropdown .sa-find-flag.sel) {
-    background-color: var(--events-primary, var(--editorTheme3-events-primary, #ffab19));
-    color: var(--sa-block-text-on-bright-background);
-}
-
-:global(.sa-find-opcode) {
-    display: inline-block;
-    max-width: 200px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    vertical-align: bottom;
-}
-
-:global(.sa-find-carousel) {
-    font-weight: normal;
-    position: absolute;
-    right: 0;
-    white-space: nowrap;
-    background-color: inherit;
-    z-index: 1;
-    padding: 0;
-}
-
-:global(.sa-find-carousel-control) {
-    padding: 0 6px;
-}
-
-:global(.sa-find-carousel-control:hover) {
-    color: #ffff80;
-}
-
-:global(.sa-find-controls) {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    flex-shrink: 0;
-}
-
-:global(.sa-find-toggle) {
-    min-width: 28px;
-    height: 28px;
-    padding: 4px 6px;
-    border: 1px solid var(--ui-black-transparent);
-    border-radius: 6px;
-    background: var(--ui-secondary);
-    color: var(--text-primary-transparent);
-    font-size: 11px;
-    font-weight: bold;
-    cursor: pointer;
-    transition: all 0.2s ease;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-}
-
-:global(.sa-find-toggle:hover) {
-    background: var(--ui-tertiary);
-    border-color: var(--looks-secondary);
-}
-
-:global(.sa-find-toggle-active) {
-    background: var(--looks-secondary);
-    color: white;
-    border-color: var(--looks-secondary);
-}
-
-
-
 @media (max-width: 1200px) {
     :global(.sa-find-bar) {
         flex-wrap: wrap;
-        gap: 4px;
+        gap: 6px;
     }
 
     :global(.sa-find-wrapper) {
-        min-width: 200px;
+        min-width: 220px;
     }
 
     :global(.sa-find-controls) {
@@ -430,10 +676,16 @@
     }
 
     :global(.sa-find-input) {
-        padding-right: 50px;
+        padding-right: 1.75rem;
     }
 
+    :global(.sa-find-panel) {
+        max-width: calc(100vw - 16px);
+    }
 
+    :global(.sa-find-footer-hints) {
+        display: none;
+    }
 }
 
 @media only screen and (max-width: 900px) {
@@ -450,6 +702,7 @@
         box-sizing: border-box;
         width: 100%;
         margin: 0;
+        flex-wrap: nowrap;
         padding: 6px 8px;
         background: var(--ui-primary);
         box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
@@ -464,5 +717,10 @@
     :global(.mw-native-find-bar.mw-find-expanded .sa-find-dropdown-out) {
         display: block;
         flex: 1;
+    }
+
+    :global(.mw-native-find-bar.mw-find-expanded .sa-find-panel) {
+        width: 100%;
+        max-width: none;
     }
 }

@@ -2,7 +2,7 @@ import BlockItem from '../../lib/find-bar/BlockItem';
 import {getItem as getStorageItem} from '../../lib/utils/safe-storage.js';
 import {getCodeSearch, setFindBarApi} from '../../lib/find-bar/api';
 
-import Dropdown from './Dropdown';
+import Dropdown, {GROUP_ORDER, getGroupOf} from './Dropdown';
 
 // Opcode -> scratch-blocks message key remapping for blocks whose opcode has
 // underscores that the message table does not.
@@ -12,6 +12,19 @@ const operatorMap = {
     'OPERATORS_INDEX_OF': 'OPERATORS_INDEXOF',
     'OPERATORS_CHANGE_CASE': 'OPERATORS_CHANGECASE'
 };
+
+/**
+ * Custom-block blocks (definition, prototype, call) and argument reporters keep their name in
+ * fields, but those fields are not user-typed values: the define/call rows already search the
+ * procedure name, and listing "procedures_call: <name>" as an extra text entry only looked like
+ * a broken duplicate.
+ * @param {string} type The block opcode.
+ * @returns {boolean} True for procedure/argument-reporter blocks.
+ */
+const isStructuralBlock = type => (
+    typeof type === 'string' &&
+    (type.startsWith('procedures_') || type.startsWith('argument_reporter'))
+);
 
 const normalizeType = type => {
     const upper = type.toUpperCase();
@@ -84,6 +97,31 @@ const getColours = blockJson => {
     return colours;
 };
 
+/**
+ * Builds a loose copy of a searchable text with placeholder markers "()" and
+ * whitespace removed, so "移动步" still matches the displayed "移动 () 步"
+ * (and "move steps" matches "move () steps"). `map` maps each character of the
+ * loose copy back to its index in the original text, for highlighting.
+ * @param {string} text The text to normalise.
+ * @param {boolean} caseSensitive Whether to keep the original casing.
+ * @returns {{loose: string, map: Array.<number>}} The loose text and index map.
+ */
+const buildLooseText = (text, caseSensitive) => {
+    let loose = '';
+    const map = [];
+    for (let i = 0; i < text.length; i++) {
+        const ch = text[i];
+        if (ch === '(' && text[i + 1] === ')') {
+            i++;
+            continue;
+        }
+        if (/\s/.test(ch)) continue;
+        loose += caseSensitive ? ch : ch.toLowerCase();
+        map.push(i);
+    }
+    return {loose, map};
+};
+
 export default class FindBarController {
     constructor ({ScratchBlocks, utils, vm, msg, msgAny, inputClassName, activeTabIndexRef, isPlayerOnlyRef}) {
         this.ScratchBlocks = ScratchBlocks;
@@ -132,6 +170,13 @@ export default class FindBarController {
         this._debounceTimer = null;
         this._searchChunkRaf = null;
 
+        // Identifies which data the rows currently in the dropdown were built from. While it
+        // stays the same the existing DOM is reused instead of rebuilding every row on focus.
+        this._cacheGeneration = 0;
+        this._builtSignature = null;
+        // What the current rows show: 'all', 'search', 'focus' or 'code'.
+        this._listView = null;
+
         this._invalidateOnVmChange = () => this._invalidateCache();
         this.vm.on('PROJECT_CHANGED', this._invalidateOnVmChange);
         this.vm.on('workspaceUpdate', this._invalidateOnVmChange);
@@ -149,6 +194,7 @@ export default class FindBarController {
     }
 
     _invalidateCache () {
+        this._cacheGeneration++;
         this._cachedScratchBlocks = null;
         this._cachedScratchCostumes = null;
         this._cachedScratchSounds = null;
@@ -202,8 +248,43 @@ export default class FindBarController {
         this.findInput.type = 'search';
         this.findInput.placeholder = this.msg('find-placeholder');
         this.findInput.autocomplete = 'off';
+        this.findInput.setAttribute('role', 'combobox');
+        this.findInput.setAttribute('aria-label', this.findInput.placeholder);
+        this.findInput.setAttribute('aria-autocomplete', 'list');
+        this.findInput.setAttribute('aria-expanded', 'false');
+        this.findInput.setAttribute('aria-controls', 'sa-find-dropdown');
 
-        this.dropdownOut.appendChild(this.dropdown.createDom());
+        // Everything the panel shows sits inside one surface: the result list, the empty state
+        // and the slim footer. That keeps the panel as small as the results need it to be.
+        this.panel = this.dropdownOut.appendChild(document.createElement('div'));
+        this.panel.className = 'sa-find-panel';
+
+        this.panel.appendChild(this.dropdown.createDom());
+
+        this.emptyState = this.panel.appendChild(document.createElement('div'));
+        this.emptyState.className = 'sa-find-empty';
+        this.emptyState.hidden = true;
+        this.emptyState.innerHTML = `
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" focusable="false" aria-hidden="true">
+                <circle cx="11" cy="11" r="6.5" stroke="currentColor" stroke-width="1.6" stroke-dasharray="3 2.4"/>
+                <path d="M20.5 20.5l-4-4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+            </svg>
+        `;
+        this.emptyTitle = this.emptyState.appendChild(document.createElement('span'));
+        this.emptyTitle.className = 'sa-find-empty-title';
+        this.emptyTitle.textContent = this.msg('no-results');
+        this.emptyHint = this.emptyState.appendChild(document.createElement('span'));
+        this.emptyHint.className = 'sa-find-empty-hint';
+        this.emptyHint.textContent = this.msg('no-results-hint');
+
+        this.footer = this.panel.appendChild(document.createElement('div'));
+        this.footer.className = 'sa-find-footer';
+        this.footer.hidden = true;
+        this.resultCount = this.footer.appendChild(document.createElement('span'));
+        this.resultCount.className = 'sa-find-footer-count';
+        const hints = this.footer.appendChild(document.createElement('span'));
+        hints.className = 'sa-find-footer-hints';
+        hints.textContent = this.msg('hints');
 
         this.searchControls = this.findBarOuter.appendChild(document.createElement('div'));
         this.searchControls.className = 'sa-hidden-modifiers';
@@ -213,6 +294,7 @@ export default class FindBarController {
         this.caseToggle.textContent = 'Aa';
         this.caseToggle.title = this.msg('case-sensitive');
         this.caseToggle.type = 'button';
+        this.caseToggle.setAttribute('aria-pressed', `${this.isCaseSensitive}`);
         this.caseToggle.addEventListener('click', e => {
             e.preventDefault();
             this.toggleCaseSensitive();
@@ -224,6 +306,7 @@ export default class FindBarController {
         this.regexToggle.textContent = '.*';
         this.regexToggle.title = this.msg('regex-mode');
         this.regexToggle.type = 'button';
+        this.regexToggle.setAttribute('aria-pressed', `${this.isRegexMode}`);
         this.regexToggle.addEventListener('click', e => {
             e.preventDefault();
             this.toggleRegexMode();
@@ -247,9 +330,6 @@ export default class FindBarController {
             this.toggleSearchAllSprites();
             this.findInput.focus();
         });
-
-        this.searchStats = this.findWrapper.appendChild(document.createElement('span'));
-        this.searchStats.className = 'sa-find-stats';
 
         this.bindEvents();
         this.tabChanged();
@@ -286,7 +366,8 @@ export default class FindBarController {
 
     bindEvents () {
         this.findInput.addEventListener('focus', () => {
-            this.updateModifierVisibility();
+            // The focus event means the input is focused; no need to re-read activeElement.
+            this.searchControls.className = 'sa-find-controls';
             if (getCodeSearch()) {
                 if (this.findInput.value) this.inputChange({skipDebounce: true});
                 return;
@@ -305,7 +386,22 @@ export default class FindBarController {
         });
 
         this.findInput.addEventListener('keydown', e => this.inputKeyDown(e));
-        this.findInput.addEventListener('keyup', () => this.inputChange());
+
+        // Search on the `input` event rather than `keyup`: it also fires for IME
+        // commits, paste and the type=search clear button, none of which produce
+        // a keyup. Composition events keep the in-progress pinyin/romaji out.
+        this._isComposing = false;
+        this.findInput.addEventListener('compositionstart', () => {
+            this._isComposing = true;
+        });
+        this.findInput.addEventListener('compositionend', () => {
+            this._isComposing = false;
+            this.inputChange();
+        });
+        this.findInput.addEventListener('input', e => {
+            if (this._isComposing || (e && e.isComposing)) return;
+            this.inputChange();
+        });
 
         this.findBarOuter.addEventListener('mousedown', e => {
             // Clicking any of the toggle buttons must not steal the focus
@@ -318,11 +414,7 @@ export default class FindBarController {
 
     updateModifierVisibility () {
         const inputFocused = document.activeElement === this.findInput;
-        if (inputFocused) {
-            this.searchControls.classList.add('sa-find-controls');
-        } else {
-            this.searchControls.classList.remove('sa-find-controls');
-        }
+        this.searchControls.className = inputFocused ? 'sa-find-controls' : 'sa-hidden-modifiers';
     }
 
     tabChanged () {
@@ -330,30 +422,69 @@ export default class FindBarController {
         const tab = this.activeTabIndexRef.current;
         const visible = tab === 0 || tab === 1 || tab === 2;
         this.findBarOuter.hidden = !visible;
-        if (!visible) {
-            this._invalidateCache();
-            this.dropdown.empty();
+        // The result list belongs to the tab it was built for: drop it so the next
+        // open rebuilds for the new tab instead of showing the previous tab's rows.
+        this._invalidateCache();
+        this.prevValue = null;
+        this.dropdown.empty();
+        this._builtSignature = null;
+        this._listView = null;
+        this.hideDropDown();
+    }
+
+    /**
+     * Shows or hides the message that replaces the result list.
+     * @param {boolean} show Whether to show the empty state.
+     * @param {string} [kind] 'no-results' when a query matched nothing, 'nothing' when the
+     *   tab has no searchable content at all. The second case gets its own wording so an
+     *   empty project does not look like a failed search (or like a broken panel).
+     */
+    setEmptyState (show, kind = 'no-results') {
+        if (this.emptyState) this.emptyState.hidden = !show;
+        if (show) {
+            // Each tab searches a different kind of content, so both empty states (the tab has
+            // nothing to search / the query matched nothing) need their own wording: telling
+            // someone to add blocks on the sounds tab, or "no matching blocks" for a sound
+            // query, is simply wrong.
+            const tab = this.activeTabIndexRef && this.activeTabIndexRef.current;
+            const tabSuffix = tab === 1 ? '-costume' : (tab === 2 ? '-sound' : '');
+            const nothing = kind === 'nothing';
+            let titleKey;
+            let hintKey;
+            if (tabSuffix) {
+                titleKey = `${nothing ? 'nothing' : 'no-match'}${tabSuffix}`;
+                hintKey = `${titleKey}-hint`;
+            } else {
+                // Code tab keeps its original keys for the "no match" case.
+                titleKey = nothing ? 'nothing-to-search' : 'no-results';
+                hintKey = `${titleKey}-hint`;
+            }
+            if (this.emptyTitle) this.emptyTitle.textContent = this.msg(titleKey);
+            if (this.emptyHint) this.emptyHint.textContent = this.msg(hintKey);
+        }
+        if (this.dropdownOut) {
+            this.dropdownOut.classList.toggle('sa-find-no-results', Boolean(show));
         }
     }
 
-    clearChildren (element) {
-        while (element.firstChild) {
-            element.removeChild(element.firstChild);
-        }
+    /**
+     * Keeps the group headers and the footer in step with the rows' current visibility.
+     */
+    refreshListMeta () {
+        if (!this.dropdown || !this.dropdown.el) return;
+        const visible = this.dropdown.updateGroups();
+        this.setResultCount(visible);
     }
 
-    appendHighlightedText (container, text, matchIndex, matchLength) {
-        if (matchIndex > 0) {
-            container.appendChild(document.createTextNode(text.substring(0, matchIndex)));
+    /**
+     * Updates the result count in the footer.
+     * @param {number} count How many rows are currently visible.
+     */
+    setResultCount (count) {
+        if (this.resultCount) {
+            this.resultCount.textContent = count > 0 ? this.msg('result-count', {count}) : '';
         }
-
-        const bText = document.createElement('b');
-        bText.appendChild(document.createTextNode(text.substr(matchIndex, matchLength)));
-        container.appendChild(bText);
-
-        if (matchIndex + matchLength < text.length) {
-            container.appendChild(document.createTextNode(text.substr(matchIndex + matchLength)));
-        }
+        if (this.footer) this.footer.hidden = !(count > 0);
     }
 
     getSearchRegex (pattern) {
@@ -365,7 +496,20 @@ export default class FindBarController {
         }
     }
 
-    findMatch ({displayName, procCode, opcode, searchNeedle, regex}) {
+    findLooseMatch (text, needle, options = {}) {
+        if (!text || !needle) return null;
+        const hay = options.hay || buildLooseText(text, this.isCaseSensitive);
+        const query = typeof options.query === 'string' ?
+            options.query : buildLooseText(needle, this.isCaseSensitive).loose;
+        if (!query) return null;
+        const at = hay.loose.indexOf(query);
+        if (at === -1) return null;
+        const start = hay.map[at];
+        const end = hay.map[at + query.length - 1] + 1;
+        return {matchIndex: start, matchLength: end - start};
+    }
+
+    findMatch ({displayName, displayNameLower, procCode, opcode, searchNeedle, regex, needleLoose, looseCache}) {
         const primaryText = displayName || procCode;
 
         if (regex) {
@@ -396,10 +540,31 @@ export default class FindBarController {
             return null;
         }
 
-        const primarySearchText = this.isCaseSensitive ? primaryText : primaryText.toLowerCase();
+        const primarySearchText = this.isCaseSensitive ?
+            primaryText :
+            (typeof displayNameLower === 'string' ? displayNameLower : primaryText.toLowerCase());
         let matchIndex = primarySearchText.indexOf(searchNeedle);
         if (matchIndex >= 0) {
             return {matchIndex, matchLength: searchNeedle.length, matchInOpcode: false};
+        }
+
+        const looseHay = () => {
+            if (!looseCache) return buildLooseText(primaryText, this.isCaseSensitive);
+            const key = this.isCaseSensitive ? '_looseCs' : '_looseCi';
+            if (!looseCache[key]) looseCache[key] = buildLooseText(primaryText, this.isCaseSensitive);
+            return looseCache[key];
+        };
+        const looseQuery = typeof needleLoose === 'string' ?
+            needleLoose : buildLooseText(searchNeedle, this.isCaseSensitive).loose;
+
+        // Placeholder markers "()" and whitespace split words apart in the shown
+        // name ("移动 () 步"), so a contiguous query like "移动步" only matches loosely.
+        const loosePrimary = this.findLooseMatch(primaryText, searchNeedle, {
+            hay: looseHay(),
+            query: looseQuery
+        });
+        if (loosePrimary) {
+            return {...loosePrimary, matchInOpcode: false};
         }
 
         if (procCode && procCode !== primaryText) {
@@ -415,6 +580,10 @@ export default class FindBarController {
             matchIndex = opcodeSearchText.indexOf(searchNeedle);
             if (matchIndex >= 0) {
                 return {matchIndex, matchLength: searchNeedle.length, matchInOpcode: true};
+            }
+            const looseOpcode = this.findLooseMatch(opcode, searchNeedle, {query: looseQuery});
+            if (looseOpcode) {
+                return {...looseOpcode, matchInOpcode: true};
             }
         }
 
@@ -437,12 +606,11 @@ export default class FindBarController {
             return;
         }
 
-        if (!this.findInput.value) {
+        const val = this.findInput.value.trim();
+        if (!val) {
             this.showAllItems();
             return;
         }
-
-        const val = this.findInput.value;
         const searchVal = this.isCaseSensitive ? val : val.toLowerCase();
 
         const performSearch = () => {
@@ -460,8 +628,21 @@ export default class FindBarController {
     }
 
     _performSearch (searchVal, originalVal) {
-        this.prevValue = searchVal;
+        this.setEmptyState(false);
         this.showDropDown();
+        // Nothing in this tab to search (no blocks, variables or assets at all): keep the
+        // panel open and state that clearly, otherwise an empty box looks like a bug.
+        if (this.dropdown.items.length === 0) {
+            this.prevValue = searchVal;
+            this._listView = 'search';
+            this.setResultCount(0);
+            this.setEmptyState(true, 'nothing');
+            return;
+        }
+        // Reusing the built list keeps its scroll position, so a new query has to start at
+        // the top by itself (a fresh rebuild used to reset it).
+        if (this.dropdown.el) this.dropdown.el.scrollTop = 0;
+        this.prevValue = searchVal;
 
         const regex = this.getSearchRegex(originalVal);
 
@@ -474,54 +655,77 @@ export default class FindBarController {
             this._searchChunkRaf = null;
         }
 
+        this._listView = 'search';
+        const needleLoose = regex ? null : buildLooseText(searchVal, this.isCaseSensitive).loose;
+
         // On big projects the result list can hold hundreds of <li> entries.
         // Rebuilding every match synchronously can freeze the page, so spread
         // the work across animation frames once the list is large enough.
+        // Layout reads (previews, group counts) are only done once all chunks are
+        // finished, otherwise every chunk would force a synchronous reflow.
         const SEARCH_CHUNK_SIZE = 250;
         let index = 0;
+        let matchedTotal = 0;
+        const finish = () => {
+            this._searchChunkRaf = null;
+            this.setEmptyState(matchedTotal === 0);
+        };
         const processChunk = () => {
             const end = Math.min(index + SEARCH_CHUNK_SIZE, listLI.length);
             for (; index < end; index++) {
-                const li = listLI[index];
-                const procCode = li.data.procCode;
-                const opcode = li.data.opcode;
-                const displayName = li.displayName || procCode;
-                const match = this.findMatch({displayName, procCode, opcode, searchNeedle: searchVal, regex});
+                const row = listLI[index];
+                const data = row.data;
+                const procCode = data.procCode;
+                const opcode = data.opcode;
+                const displayName = row.displayName || procCode;
+                if (row._searchLower === null) {
+                    row._searchLower = displayName.toLowerCase();
+                }
+                const match = this.findMatch({
+                    displayName,
+                    displayNameLower: row._searchLower,
+                    procCode,
+                    opcode,
+                    searchNeedle: searchVal,
+                    regex,
+                    needleLoose,
+                    looseCache: row
+                });
 
                 if (match) {
-                    li.style.display = 'block';
+                    matchedTotal++;
+                    row.visible = true;
 
                     // Rows drawn as real blocks keep their rendering; only the text rows get their
                     // content rebuilt with the matched part highlighted.
-                    if (li.isBlockPreview) continue;
-
-                    this.clearChildren(li);
+                    if (row.isBlockPreview) continue;
 
                     if (match.matchInOpcode && opcode) {
-                        li.appendChild(document.createTextNode(displayName));
-                        li.appendChild(document.createTextNode(' ('));
-
-                        const opcodeSpan = document.createElement('span');
-                        opcodeSpan.className = 'sa-find-opcode';
-
-                        this.appendHighlightedText(opcodeSpan, opcode, match.matchIndex, match.matchLength);
-
-                        li.appendChild(opcodeSpan);
-                        li.appendChild(document.createTextNode(')'));
+                        this.dropdown.refreshRowLabel(row, {
+                            text: displayName,
+                            opcode,
+                            opcodeMatchIndex: match.matchIndex,
+                            opcodeMatchLength: match.matchLength
+                        });
                     } else {
-                        this.appendHighlightedText(li, displayName, match.matchIndex, match.matchLength);
+                        this.dropdown.refreshRowLabel(row, {
+                            text: displayName,
+                            matchIndex: match.matchIndex,
+                            matchLength: match.matchLength
+                        });
                     }
                 } else {
-                    li.style.display = 'none';
+                    row.visible = false;
                 }
             }
-            // Rows that became visible in this chunk need their block built.
-            this.dropdown.renderVisiblePreviews();
+            // Rendering the visible window after each chunk keeps the list responsive while
+            // only touching the small set of rows that are actually on screen.
+            this.refreshListMeta();
 
             if (index < listLI.length) {
                 this._searchChunkRaf = requestAnimationFrame(processChunk);
             } else {
-                this._searchChunkRaf = null;
+                finish();
             }
         };
 
@@ -533,38 +737,60 @@ export default class FindBarController {
     }
 
     showAllItems () {
+        this.setEmptyState(false);
         this.showDropDown();
-        const listLI = this.dropdown.items;
-
-        for (const li of listLI) {
-            if (li.data && li.data.isTextInputEntry) {
-                li.style.display = 'none';
-                continue;
-            }
-            li.style.display = 'block';
-
-            // Rows drawn as real blocks keep their rendering instead of being replaced by text.
-            if (li.isBlockPreview) continue;
-
-            // Plain text, not a highlight: this runs for every row of the list.
-            li.textContent = li.displayName;
+        // Resetting the remembered query is what lets typing the same query again
+        // after clearing (or switching scope) actually filter the list again.
+        this.prevValue = '';
+        // A freshly built (or already unfiltered) list needs no per-row work. An empty list
+        // still has to tell the user why the panel shows no rows.
+        if (this._listView === 'all') {
+            if (!this.dropdown._visibleCount) this.setEmptyState(true, 'nothing');
+            return;
         }
 
-        // Only the rows on screen are built into blocks.
-        this.dropdown.renderVisiblePreviews();
+        const listLI = this.dropdown.items;
+
+        for (const row of listLI) {
+            if (row.data && row.data.isTextInputEntry) {
+                row.visible = false;
+                continue;
+            }
+            row.visible = true;
+
+            // Rows drawn as real blocks keep their rendering instead of being replaced by text.
+            if (row.isBlockPreview) continue;
+
+            // Plain text, not a highlight: this runs for every row of the list, but only the
+            // rows that actually show a highlight need their label element rewritten.
+            this.dropdown.refreshRowLabel(row, null);
+        }
+
+        this._listView = 'all';
+        // Clearing a query returns to the top of the full list, like the old rebuild did.
+        if (this.dropdown.el) this.dropdown.el.scrollTop = 0;
+        // Only the rows on screen are built into elements/blocks.
+        this.refreshListMeta();
+        if (!this.dropdown._visibleCount) this.setEmptyState(true, 'nothing');
     }
 
     showCodeResults (results) {
         this.dropdown.empty();
+        this._builtSignature = null;
+        this._listView = 'code';
+        this.setEmptyState(false);
         this.codeResults = results;
         this.codeIndex = 0;
+        this.codeItems = [];
+        this.setResultCount(results.length);
         if (!results.length) {
             this.hideDropDown();
             return;
         }
         for (const result of results) {
             const item = document.createElement('li');
-            item.className = 'sa-find-code-result';
+            item.className = 'sa-find-item sa-find-code-result';
+            item.setAttribute('role', 'option');
 
             const where = document.createElement('span');
             where.className = 'sa-find-code-where';
@@ -583,20 +809,26 @@ export default class FindBarController {
                 this.findInput.blur();
             });
 
-            this.dropdown.items.push(item);
+            this.codeItems.push(item);
             this.dropdown.el.appendChild(item);
         }
+        this.dropdown.el.scrollTop = 0;
         this.selectCodeResult(0);
-        this.showDropDown();
+        // Open the panel directly: rebuilding the block list here would wipe these rows.
+        this.dropdownOut.classList.add('visible');
+        this.findInput.setAttribute('aria-expanded', 'true');
     }
 
     selectCodeResult (index) {
-        const items = this.dropdown.items;
+        const items = this.codeItems || [];
         if (!items.length) return;
         const wrapped = ((index % items.length) + items.length) % items.length;
         this.codeIndex = wrapped;
-        items.forEach((item, i) => item.classList.toggle('sel', i === wrapped));
-        items[wrapped].scrollIntoView({block: 'nearest'});
+        items.forEach((item, i) => {
+            item.classList.toggle('sel', i === wrapped);
+            item.setAttribute('aria-selected', i === wrapped ? 'true' : 'false');
+        });
+        this.dropdown.ensureElementVisible(items[wrapped]);
     }
 
     inputKeyDown (e) {
@@ -638,7 +870,9 @@ export default class FindBarController {
         }
 
         if (e.key === 'Enter') {
-            this.findInput.blur();
+            // Enter walks through the results like F3; focus stays in the input so
+            // repeated Enter presses and F3 keep navigating.
+            e.preventDefault();
             return;
         }
 
@@ -670,6 +904,7 @@ export default class FindBarController {
         this.isCaseSensitive = !this.isCaseSensitive;
         localStorage.setItem('sa-find-case-sensitive', this.isCaseSensitive ? '1' : '0');
         this.caseToggle.classList.toggle('sa-find-toggle-active', this.isCaseSensitive);
+        this.caseToggle.setAttribute('aria-pressed', `${this.isCaseSensitive}`);
         this.prevValue = null;
         this.inputChange();
     }
@@ -677,6 +912,7 @@ export default class FindBarController {
     toggleRegexMode () {
         this.isRegexMode = !this.isRegexMode;
         this.regexToggle.classList.toggle('sa-find-toggle-active', this.isRegexMode);
+        this.regexToggle.setAttribute('aria-pressed', `${this.isRegexMode}`);
         this.prevValue = null;
         this.inputChange();
     }
@@ -686,10 +922,12 @@ export default class FindBarController {
         localStorage.setItem('sa-find-all-sprites', this.isSearchAllSprites ? '1' : '0');
         this.allSpritesToggle.classList.toggle('sa-find-toggle-active', this.isSearchAllSprites);
         this.allSpritesToggle.setAttribute('aria-pressed', `${this.isSearchAllSprites}`);
-        this._cachedScratchBlocks = null;
         // The scope change replaces the whole result list, not just the
         // filtering, so the dropdown has to be rebuilt before searching runs.
+        this._invalidateCache();
         this.dropdown.empty();
+        this._builtSignature = null;
+        this._listView = null;
         if (this.dropdownOut.classList.contains('visible')) {
             this.showDropDown();
             if (this.findInput.value) {
@@ -701,7 +939,7 @@ export default class FindBarController {
     }
 
     navigateResults (direction) {
-        const visibleItems = this.dropdown.items.filter(item => item.style.display !== 'none');
+        const visibleItems = this.dropdown.items.filter(row => row.visible);
         if (visibleItems.length === 0) return;
 
         let currentIndex = visibleItems.indexOf(this.dropdown.selected);
@@ -710,16 +948,31 @@ export default class FindBarController {
         }
 
         const newIndex = (currentIndex + direction + visibleItems.length) % visibleItems.length;
-        this.dropdown.onItemClick(visibleItems[newIndex]);
-        visibleItems[newIndex].scrollIntoView({block: 'nearest'});
+        const next = visibleItems[newIndex];
+        this.dropdown.ensureVisible(next);
+        this.dropdown.onItemClick(next);
     }
 
     eventKeyDown (e) {
         if (this.isPlayerOnlyRef.current || !this.findBarOuter) return;
 
         const ctrlKey = e.ctrlKey || e.metaKey;
+        const active = document.activeElement;
+        const tag = active && active.tagName;
+        const isEditable = Boolean(active) &&
+            (tag === 'INPUT' || tag === 'TEXTAREA' || active.isContentEditable === true);
+        // The code editor is a textarea too, but the find bar is its search entry,
+        // so Ctrl+F is still taken there.
+        const inCodeEditor = Boolean(active) && typeof active.closest === 'function' &&
+            Boolean(active.closest('.monaco-editor'));
 
         if (e.key.toLowerCase() === 'f' && ctrlKey && !e.shiftKey) {
+            if (isEditable && active !== this.findInput && !inCodeEditor) {
+                return;
+            }
+            // On narrow layouts the bar is hidden until expanded, and a hidden
+            // input cannot take focus.
+            this.findBarOuter.classList.add('mw-find-expanded');
             this.findInput.focus();
             this.findInput.select();
             e.cancelBubble = true;
@@ -728,9 +981,7 @@ export default class FindBarController {
         }
 
         if (e.key === 'ArrowLeft' && ctrlKey) {
-            if (document.activeElement && document.activeElement.tagName === 'INPUT') {
-                return;
-            }
+            if (isEditable) return;
 
             if (this.activeTabIndexRef.current === 0) {
                 this.utils.navigationHistory.goBack();
@@ -741,9 +992,7 @@ export default class FindBarController {
         }
 
         if (e.key === 'ArrowRight' && ctrlKey) {
-            if (document.activeElement && document.activeElement.tagName === 'INPUT') {
-                return;
-            }
+            if (isEditable) return;
 
             if (this.activeTabIndexRef.current === 0) {
                 this.utils.navigationHistory.goForward();
@@ -755,17 +1004,26 @@ export default class FindBarController {
     }
 
     showDropDown (focusID, instanceBlock) {
-        const hasValue = this.findInput.value && this.dropdown.items.length > 0;
-        if (!focusID && this.dropdownOut.classList.contains('visible') && hasValue) {
+        const tabIndex = this.activeTabIndexRef.current;
+        const signature = `${tabIndex}:${this.isSearchAllSprites ? 1 : 0}:${this._cacheGeneration}`;
+
+        // The rows are still the ones this project and tab produce, so reuse the existing DOM
+        // instead of rebuilding every row (which is the expensive part on big projects).
+        if (!focusID && this._builtSignature === signature && this._listView !== 'code') {
+            this.dropdownOut.classList.add('visible');
+            this.findInput.setAttribute('aria-expanded', 'true');
             return;
         }
 
         this.prevValue = focusID ? '' : null;
+        this._builtSignature = null;
+        this._listView = null;
 
         this.dropdownOut.classList.add('visible');
+        this.findInput.setAttribute('aria-expanded', 'true');
+        if (focusID) this.setEmptyState(false);
 
         let scratchBlocks;
-        const tabIndex = this.activeTabIndexRef.current;
 
         switch (tabIndex) {
         case 0:
@@ -813,20 +1071,39 @@ export default class FindBarController {
             this._cachedMessages = messagesList;
         }
 
+        let focusRow = null;
         for (const proc of scratchBlocks) {
-            const item = this.dropdown.addItem(proc, messagesList, colours);
-
+            const row = this.dropdown.addItem(proc, messagesList, colours);
             if (focusID) {
-                if (proc.matchesID(focusID)) {
-                    this.dropdown.onItemClick(item, instanceBlock);
+                if (!focusRow && proc.matchesID(focusID)) {
+                    focusRow = row;
                 } else {
-                    item.style.display = 'none';
+                    row.visible = false;
                 }
             }
         }
 
-        // Rows start out as text; only the ones that ended up on screen are built into blocks.
-        this.dropdown.renderVisiblePreviews();
+        this.dropdown.refreshRowMeta();
+        this.dropdown.buildGroups();
+        this.dropdown.el.scrollTop = 0;
+
+        if (focusID) {
+            // Focus builds show one row; render it first so the row can be selected and centred.
+            this._listView = 'focus';
+            this.dropdown.updateGroups();
+            if (focusRow) {
+                this.dropdown.ensureVisible(focusRow);
+                this.dropdown.onItemClick(focusRow, instanceBlock);
+            }
+        } else {
+            // The caller (showAllItems / _performSearch) sets row visibility and renders the
+            // window once, so the list is not laid out twice per open.
+            this._listView = null;
+        }
+
+        // A focus-only build filters the rows down to one block, so it must not be reused as the
+        // normal unfiltered list.
+        this._builtSignature = focusID ? null : signature;
 
         this.utils.offsetX = this.dropdownOut.getBoundingClientRect().width + 32;
         this.utils.offsetY = 32;
@@ -834,6 +1111,8 @@ export default class FindBarController {
 
     hideDropDown () {
         this.dropdownOut.classList.remove('visible');
+        this.findInput.setAttribute('aria-expanded', 'false');
+        this.setEmptyState(false);
     }
 
     getScratchBlocks () {
@@ -868,6 +1147,9 @@ export default class FindBarController {
                 if (clone) {
                     if (!clone.clones) clone.clones = [];
                     clone.clones.push({targetId: targetId, id: id});
+                    if (spriteName && clone.sourceNames && clone.sourceNames.indexOf(spriteName) === -1) {
+                        clone.sourceNames.push(spriteName);
+                    }
                     return clone;
                 }
 
@@ -881,13 +1163,16 @@ export default class FindBarController {
                 items.spriteName = spriteName;
                 items.isCurrentSprite = isCurrentSprite;
                 items.targetId = targetId;
+                items.sourceNames = spriteName ? [spriteName] : [];
                 myBlocks.push(items);
                 myBlocksByProcCode[dedupKey] = items;
                 return items;
             };
 
+        const targetName = target.isStage ? this.msg('stage-name') :
+            (target.sprite ? target.sprite.name : null);
         const addBlock = makeAddBlock(
-            target.sprite ? target.sprite.name : null, true, target.id, false
+            targetName, true, target.id, false
         );
 
         const getDescFromField = root => {
@@ -982,7 +1267,7 @@ export default class FindBarController {
                 nonShadowBlocks.add(block);
             }
 
-            if (block.id) {
+            if (block.id && !isStructuralBlock(block.type)) {
                 const values = collectTextInputsFromBlock(block);
                 if (values.length > 0) {
                     let entry = textInputsByBlockId.get(block.id);
@@ -997,6 +1282,27 @@ export default class FindBarController {
 
         for (const block of nonShadowBlocks) {
             const blockType = block.type;
+            if (blockType === 'procedures_call') {
+                const procName = typeof block.getProcCode === 'function' ? block.getProcCode() : '';
+                if (procName) {
+                    addBlock('call', this.msg('procedure-call', {name: procName}), block, blockType);
+                }
+                continue;
+            }
+            if (blockType.startsWith('argument_reporter')) {
+                // An argument reporter reads as the argument name (its VALUE field), not as its
+                // long internal opcode, and searching its name has to find the pill block.
+                const argName = typeof block.getFieldValue === 'function' ?
+                    block.getFieldValue('VALUE') : '';
+                if (argName) addBlock(blockType, argName, block, blockType);
+                continue;
+            }
+            if (blockType === 'procedures_return') {
+                // The return block of a custom block sits inside the definition like any other
+                // block in the script, so it is indexed the same way and shown as "return ()".
+                addBlock(blockType, blockType, block, blockType);
+                continue;
+            }
             if (
                 !blockType.startsWith('data_') &&
                 !blockType.startsWith('event_') &&
@@ -1032,7 +1338,7 @@ export default class FindBarController {
             item.variableName = row.name;
         }
 
-        const events = this.getCallsToEvents();
+        const events = this.getCallsToEvents(allBlocks);
         for (const event of events) {
             addBlock('receive', this.msg('event', {name: event.eventName}), event.block).eventName = event.eventName;
         }
@@ -1059,7 +1365,7 @@ export default class FindBarController {
             for (const other of this.vm.runtime.targets) {
                 if (!other.isOriginal || other === target) continue;
                 if (!other.blocks || !other.blocks._blocks) continue;
-                const otherName = other.isStage ? 'Stage' :
+                const otherName = other.isStage ? this.msg('stage-name') :
                     (other.sprite ? other.sprite.name : '');
                 const otherAddBlocks = makeAddBlock(otherName, false, other.id, true);
                 const otherAddVars = makeAddBlock(otherName, false, other.id, false);
@@ -1068,11 +1374,36 @@ export default class FindBarController {
             }
         }
 
-        const clsOrder = {flag: 0, receive: 1, event: 2, define: 3, var: 4, VAR: 5, list: 6, LIST: 7};
-        const rank = cls => (cls in clsOrder ? clsOrder[cls] : 8);
+        const clsOrder = {
+            flag: 0,
+            receive: 1,
+            event: 2,
+            define: 3,
+            call: 4,
+            procedures_return: 4.5,
+            var: 5,
+            VAR: 6,
+            list: 7,
+            LIST: 8,
+            costume: 9,
+            sound: 10
+        };
+        const rank = cls => (cls in clsOrder ? clsOrder[cls] : 11);
+        const groupRank = group => {
+            const index = GROUP_ORDER.indexOf(group);
+            return index === -1 ? GROUP_ORDER.length : index;
+        };
 
+        // Decorate once; running indexOf/getGroupOf inside the comparator repeated the same work
+        // O(n log n) times on big projects.
+        for (const item of myBlocks) {
+            item._groupRank = groupRank(getGroupOf(item));
+            item._clsRank = rank(item.cls);
+        }
         myBlocks.sort((a, b) => {
-            const t = rank(a.cls) - rank(b.cls);
+            const g = a._groupRank - b._groupRank;
+            if (g !== 0) return g;
+            const t = a._clsRank - b._clsRank;
             if (t !== 0) return t;
             if (a.lower < b.lower) return -1;
             if (a.lower > b.lower) return 1;
@@ -1169,8 +1500,13 @@ export default class FindBarController {
                         block.inputs.custom_block.block;
                     const proto = protoId && vmBlocks[protoId];
                     const procCode = (proto && proto.mutation && proto.mutation.proccode) ||
-                        'custom block';
-                    addBlock('define', `define ${procCode}`, blockId, opcode, y);
+                        this.msg('custom-block');
+                    const defItem = addBlock(
+                        'define', this.msg('define-block', {name: procCode}), blockId, opcode, y
+                    );
+                    // The mutation lives on the prototype block; the preview needs it to draw
+                    // the definition with its signature and arguments.
+                    if (proto && proto.mutation) defItem.procMutation = proto.mutation;
                 } else if (opcode === 'event_whenflagclicked') {
                     const flag = this.msgAny('/_general/blocks/green-flag');
                     const template = this.ScratchBlocks.Msg.EVENT_WHENFLAGCLICKED;
@@ -1188,7 +1524,24 @@ export default class FindBarController {
                 }
             }
 
-            if (
+            if (opcode === 'procedures_call') {
+                const procName = block.mutation && block.mutation.proccode;
+                if (procName) {
+                    const callItem = addBlock(
+                        'call', this.msg('procedure-call', {name: procName}), blockId, opcode
+                    );
+                    // Lets the row still be drawn as the call block with its argument slots.
+                    if (block.mutation) callItem.procMutation = block.mutation;
+                }
+            } else if (opcode.startsWith('argument_reporter')) {
+                const argName = block.fields && block.fields.VALUE ?
+                    textOf(block.fields.VALUE.value) : '';
+                if (argName) setVmFields(addBlock(opcode, argName, blockId, opcode), block);
+            } else if (opcode === 'procedures_return') {
+                // Same as the workspace path: the return block is a real placed block, not part
+                // of the custom-block definition bookkeeping, so it stays searchable from the VM.
+                setVmFields(addBlock(opcode, opcode, blockId, opcode), block);
+            } else if (
                 !opcode.startsWith('data_') &&
                 !opcode.startsWith('event_') &&
                 !opcode.startsWith('procedures_') &&
@@ -1208,7 +1561,7 @@ export default class FindBarController {
                     .eventName = eventName;
             }
 
-            const values = fieldValuesOf(block);
+            const values = isStructuralBlock(opcode) ? [] : fieldValuesOf(block);
             if (values.length) {
                 addBlock(opcode, `${opcode}: ${values.join(', ')}`, blockId, opcode)
                     .isTextInputEntry = true;
@@ -1288,11 +1641,12 @@ export default class FindBarController {
         }
         return items;
     }
-    getCallsToEvents () {
+    getCallsToEvents (allBlocks = null) {
         const uses = [];
         const alreadyFound = new Set();
+        const blocks = allBlocks || this.workspace.getAllBlocks();
 
-        for (const block of this.workspace.getAllBlocks()) {
+        for (const block of blocks) {
             if (block.type !== 'event_broadcast' && block.type !== 'event_broadcastandwait') {
                 continue;
             }

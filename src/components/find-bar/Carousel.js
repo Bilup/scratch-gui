@@ -37,16 +37,21 @@ export default class Carousel {
         this.el.className = 'sa-find-carousel';
 
         const leftControl = this.el.appendChild(document.createElement('span'));
-        leftControl.className = 'sa-find-carousel-control';
-        leftControl.textContent = '◀';
+        leftControl.className = 'sa-find-carousel-control sa-find-carousel-prev';
+        leftControl.setAttribute('role', 'button');
+        leftControl.setAttribute('aria-hidden', 'true');
+        leftControl.textContent = '‹';
         leftControl.addEventListener('mousedown', e => this.navLeft(e));
 
         this.count = this.el.appendChild(document.createElement('span'));
-        this.count.innerText = this.blocks.length > 0 ? `${this.idx + 1} / ${this.blocks.length}` : '0';
+        this.count.className = 'sa-find-carousel-count';
+        this.count.textContent = this.blocks.length > 0 ? `${this.idx + 1}/${this.blocks.length}` : '0';
 
         const rightControl = this.el.appendChild(document.createElement('span'));
-        rightControl.className = 'sa-find-carousel-control';
-        rightControl.textContent = '▶';
+        rightControl.className = 'sa-find-carousel-control sa-find-carousel-next';
+        rightControl.setAttribute('role', 'button');
+        rightControl.setAttribute('aria-hidden', 'true');
+        rightControl.textContent = '›';
         rightControl.addEventListener('mousedown', e => this.navRight(e));
 
         return this.el;
@@ -72,7 +77,7 @@ export default class Carousel {
     navSideways (e, dir) {
         if (this.blocks.length > 0) {
             this.idx = (this.idx + dir + this.blocks.length) % this.blocks.length;
-            this.count.innerText = `${this.idx + 1} / ${this.blocks.length}`;
+            this.count.textContent = `${this.idx + 1}/${this.blocks.length}`;
             this.utils.scrollBlockIntoView(this.blocks[this.idx]);
         }
 

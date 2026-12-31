@@ -30,6 +30,13 @@ export default class BlockItem {
          * @type {?string}
          */
         this.targetId = null;
+        /**
+         * Names of the targets this entry was collected from. More than one when
+         * global search merged the same entry across sprites; shown on the row so
+         * the result still says where it lives.
+         * @type {Array.<string>}
+         */
+        this.sourceNames = [];
     }
 
     /**
