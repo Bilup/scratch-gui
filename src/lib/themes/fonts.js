@@ -18,6 +18,38 @@ const setCurrentFontStyleEl = element => {
 };
 
 /**
+ * Tell Blockly to discard cached text measurements and re-layout blocks after
+ * the active font changed. Safe to call before the block editor is mounted.
+ */
+const refreshBlocklyFontMetrics = () => {
+    if (typeof window === 'undefined') return;
+    const Blockly = window.Blockly || window.ScratchBlocks;
+    if (!Blockly || !Blockly.Field) return;
+    if (typeof Blockly.Field.refreshAfterFontChange === 'function') {
+        Blockly.Field.refreshAfterFontChange();
+    } else if (typeof Blockly.Field.clearFontCache === 'function') {
+        // Older scratch-blocks builds only expose the cache clearing helper.
+        Blockly.Field.clearFontCache();
+    }
+};
+
+/**
+ * Refresh block metrics now and once the web fonts of the new stack are active.
+ * Web font files referenced by the theme CSS load asynchronously; blocks laid
+ * out with fallback glyph widths would stay mis-sized until the next render.
+ */
+const refreshBlocklyFontMetricsAfterFontsReady = () => {
+    refreshBlocklyFontMetrics();
+    if (typeof document === 'undefined' || !document.fonts ||
+        !document.fonts.ready || typeof document.fonts.ready.then !== 'function') {
+        return;
+    }
+    document.fonts.ready
+        .then(refreshBlocklyFontMetrics)
+        .catch(() => {});
+};
+
+/**
  * Normalize a stored font entry to a single font family name.
  * Older versions could store a full CSS font stack (e.g. `"Font", sans-serif`),
  * which produces invalid CSS when wrapped in quotes again.
@@ -130,6 +162,10 @@ const applyThemeFonts = async fonts => {
     setCurrentFontStyleEl(newFontStyleElement);
     
     document.head.appendChild(currentFontStyleElement);
+
+    // Block text now renders in the new font; re-measure and re-layout blocks
+    // (again once the web font files have finished loading).
+    refreshBlocklyFontMetricsAfterFontsReady();
 };
 
 /**
@@ -144,6 +180,7 @@ const removeThemeFonts = () => {
         currentFontStyleElement.remove();
         setCurrentFontStyleEl(null);
     }
+    refreshBlocklyFontMetrics();
 };
 
 /**
