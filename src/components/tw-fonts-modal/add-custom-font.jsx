@@ -10,6 +10,7 @@ import FontName from './font-name.jsx';
 import FontPlayground from './font-playground.jsx';
 import FontFallback from './font-fallback.jsx';
 import AddButton from './add-button.jsx';
+import {saveCachedFont} from '../../lib/themes/custom-font-cache';
 
 const messages = defineMessages({
     back: {
@@ -121,6 +122,15 @@ class AddCustomFont extends React.Component {
                 true
             );
             this.props.fontManager.addCustomFont(this.state.name, this.state.fallback, asset);
+            // Keep the uploaded bytes so the font survives a page reload.
+            saveCachedFont({
+                name: this.state.name,
+                fallback: this.state.fallback,
+                format: this.state.format,
+                data
+            }).catch(error => {
+                console.warn('[Fonts] Failed to cache uploaded font:', error);
+            });
             if (this.props.onAdded) this.props.onAdded(this.state.name);
             this.props.onClose();
         };

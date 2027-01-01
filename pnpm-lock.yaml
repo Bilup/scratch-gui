@@ -247,7 +247,7 @@ importers:
         version: https://codeload.github.com/Bilup/scratch-audio/tar.gz/4a4e4b225280eb4541d6997aa22f678a35ab1ae6
       scratch-blocks:
         specifier: github:Bilup/new-scratch-blocks#develop-builds
-        version: https://codeload.github.com/Bilup/new-scratch-blocks/tar.gz/b716361eaa8613308dbec4888d88ef2a5b98eff8
+        version: https://codeload.github.com/Bilup/new-scratch-blocks/tar.gz/33e16d8fccec9d92c44a91ad3328df6d5e5bf5fe
       scratch-paint:
         specifier: github:Bilup/scratch-paint#develop
         version: https://codeload.github.com/Bilup/scratch-paint/tar.gz/f14b488feb377ac7088f1181abdc17d1e6c70aab(react-dom@16.14.0(react@16.14.0))(react-intl-redux@0.7.0(react-intl@2.9.0(prop-types@15.8.1)(react@16.14.0))(react-redux@5.0.7(react@16.14.0)(redux@3.7.2)))(react-intl@2.9.0(prop-types@15.8.1)(react@16.14.0))(react-popover@0.5.10)(react-redux@5.0.7(react@16.14.0)(redux@3.7.2))(react-responsive@5.0.0(react@16.14.0))(react-style-proptype@3.2.2)(react-tooltip@3.8.0(react-dom@16.14.0(react@16.14.0))(react@16.14.0))(react@16.14.0)(redux@3.7.2)(scratch-render-fonts@https://codeload.github.com/Bilup/scratch-render-fonts/tar.gz/d09642667e6b3ca7cf9420cd92350ce177694ad5)
@@ -6018,8 +6018,8 @@ packages:
     resolution: {integrity: sha512-ej62ABpjfP5RuTrV6D+Mwq8bAQyofkVlmxFILQVUKd3gI9s00gJ/6L4uoJ4sKooesZaBQ80hziOPYdIwHPFkRQ==, tarball: https://codeload.github.com/Bilup/scratch-audio/tar.gz/4a4e4b225280eb4541d6997aa22f678a35ab1ae6}
     version: 0.1.0
 
-  scratch-blocks@https://codeload.github.com/Bilup/new-scratch-blocks/tar.gz/b716361eaa8613308dbec4888d88ef2a5b98eff8:
-    resolution: {integrity: sha512-PzjNAz/Ze1hbb3+2IbJOkYlc+NYUuurRaQMQ60u8fPZwzLBmRNh+OON70PpIjjLEG5Fj/3W/iDG+D8MwlmM/3g==, tarball: https://codeload.github.com/Bilup/new-scratch-blocks/tar.gz/b716361eaa8613308dbec4888d88ef2a5b98eff8}
+  scratch-blocks@https://codeload.github.com/Bilup/new-scratch-blocks/tar.gz/33e16d8fccec9d92c44a91ad3328df6d5e5bf5fe:
+    resolution: {tarball: https://codeload.github.com/Bilup/new-scratch-blocks/tar.gz/33e16d8fccec9d92c44a91ad3328df6d5e5bf5fe}
     version: 0.1.0
 
   scratch-paint@https://codeload.github.com/Bilup/scratch-paint/tar.gz/f14b488feb377ac7088f1181abdc17d1e6c70aab:
@@ -14254,7 +14254,7 @@ snapshots:
       '@turbowarp/nanolog': 0.2.0
       '@turbowarp/startaudiocontext': 1.0.0
 
-  scratch-blocks@https://codeload.github.com/Bilup/new-scratch-blocks/tar.gz/b716361eaa8613308dbec4888d88ef2a5b98eff8:
+  scratch-blocks@https://codeload.github.com/Bilup/new-scratch-blocks/tar.gz/33e16d8fccec9d92c44a91ad3328df6d5e5bf5fe:
     dependencies:
       exports-loader: 0.7.0
       imports-loader: 0.8.0

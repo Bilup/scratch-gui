@@ -96,10 +96,32 @@ export default async function ({addon, console}) {
         );
     };
 
-    const removePlusButton = block => {
+    /**
+     * Finds the plus button owned by this block, if any.
+     *
+     * Blocks stacked inside a C-shaped block are DOM descendants of that
+     * block's SVG group, so svgRoot.querySelector('.sa-if-plus') also matches
+     * nested "如果"/"如果否则" buttons. Using querySelector made a parent block
+     * adopt (reposition) or delete a child's button with the parent's own
+     * dimensions, which left buttons at inconsistent positions. Only direct
+     * children whose recorded owner is this block belong to it.
+     */
+    const findPlusButton = block => {
         const svgRoot = block && block.getSvgRoot();
-        if (!svgRoot) return;
-        const existing = svgRoot.querySelector(`.${PLUS_CLASS}`);
+        if (!svgRoot) return null;
+        const children = svgRoot.children;
+        for (let i = 0; i < children.length; i++) {
+            const child = children[i];
+            if (child.classList && child.classList.contains(PLUS_CLASS) &&
+                child.__ifPlusBlock === block) {
+                return child;
+            }
+        }
+        return null;
+    };
+
+    const removePlusButton = block => {
+        const existing = findPlusButton(block);
         if (existing) existing.remove();
     };
 
@@ -116,7 +138,7 @@ export default async function ({addon, console}) {
             return;
         }
 
-        let group = svgRoot.querySelector(`.${PLUS_CLASS}`);
+        let group = findPlusButton(block);
         if (!group) {
             group = document.createElementNS(SVG_NS, 'g');
             group.classList.add(PLUS_CLASS);
