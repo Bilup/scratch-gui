@@ -223,41 +223,6 @@ a:active, a:focus {
     margin: 0 0 10px;
     padding-top: 0;
 }
-@media (max-width: 760px) {
-    .layout {
-        display: block;
-    }
-    .sidebar {
-        position: static;
-        width: auto;
-        max-height: none;
-        overflow: visible;
-        margin-bottom: 16px;
-    }
-    .sidebar .tag-filter {
-        display: flex;
-        align-items: flex-start;
-        gap: 14px;
-        padding: 12px 14px;
-    }
-    .sidebar .tag-filter-label {
-        margin: 0;
-        padding-top: 5px;
-    }
-    .sidebar-actions {
-        flex-direction: row;
-        flex-wrap: wrap;
-        margin-top: 10px;
-        padding: 12px 14px;
-    }
-    .sidebar-actions-label {
-        width: 100%;
-    }
-    .sidebar-actions .button {
-        flex: 1 1 auto;
-    }
-}
-
 .addon-group {
     margin: 0 0 14px 0;
 }
@@ -816,6 +781,43 @@ a:active, a:focus {
 }
 .import-button {
 
+}
+
+/* 必须放在 .sidebar-actions 基础规则之后：同优先级下后声明的规则会覆盖这里
+ * 的 flex-direction: row，导致窄屏下三个按钮仍按列全宽堆叠。 */
+@media (max-width: 760px) {
+    .layout {
+        display: block;
+    }
+    .sidebar {
+        position: static;
+        width: auto;
+        max-height: none;
+        overflow: visible;
+        margin-bottom: 16px;
+    }
+    .sidebar .tag-filter {
+        display: flex;
+        align-items: flex-start;
+        gap: 14px;
+        padding: 12px 14px;
+    }
+    .sidebar .tag-filter-label {
+        margin: 0;
+        padding-top: 5px;
+    }
+    .sidebar-actions {
+        flex-direction: row;
+        flex-wrap: wrap;
+        margin-top: 10px;
+        padding: 12px 14px;
+    }
+    .sidebar-actions-label {
+        width: 100%;
+    }
+    .sidebar-actions .button {
+        flex: 1 1 auto;
+    }
 }
 
 .no-results {
