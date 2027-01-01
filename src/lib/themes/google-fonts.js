@@ -160,7 +160,9 @@ const loadGoogleFont = (fontFamily, weightsOrOptions) => new Promise((resolve, r
  */
 const getGoogleFontsList = () => {
     if (fontsCache) {
-        return fontsCache;
+        // Always resolve asynchronously so callers can chain .then/.catch
+        // regardless of whether the list was already cached.
+        return Promise.resolve(fontsCache);
     }
 
     if (loadingPromise) {

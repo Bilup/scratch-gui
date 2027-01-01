@@ -14,6 +14,7 @@ import {
     projectError
 } from '../../reducers/project-state';
 import log from '../utils/log';
+import {attachCachedFonts} from '../themes/custom-font-cache';
 
 /**
  * List of fonts that could be used by security prompts.
@@ -39,6 +40,7 @@ const vmManagerHOC = function (WrappedComponent) {
             this._loadTimeout = null;
             this._drawTimeout = null;
             this._loadingPromise = null;
+            this._detachFontCache = null;
         }
         componentDidMount () {
             if (!this.props.vm.initialized) {
@@ -56,6 +58,10 @@ const vmManagerHOC = function (WrappedComponent) {
                 this.props.vm.initialized = true;
                 this.props.vm.setLocale(this.props.locale, this.props.messages);
             }
+            // Re-register uploaded fonts from the local cache so they still
+            // work after a reload (and after every project load clears the VM's
+            // font manager).
+            this._detachFontCache = attachCachedFonts(this.props.vm);
             if (!this.props.isPlayerOnly && !this.props.isStarted) {
                 this.props.vm.start();
             }
@@ -87,6 +93,10 @@ const vmManagerHOC = function (WrappedComponent) {
             // Mark any in-flight load as cancelled so its .then() callbacks
             // do not dispatch to an unmounted component.
             this._loadingPromise = null;
+            if (this._detachFontCache) {
+                this._detachFontCache();
+                this._detachFontCache = null;
+            }
         }
 
         loadProject () {
@@ -96,7 +106,10 @@ const vmManagerHOC = function (WrappedComponent) {
             // callbacks won't fire on a stale VM state.
             if (this._loadingPromise) {
                 if (process.env.DEBUG) {
-                    console.warn('[VM Manager] New project load requested while previous load is still in progress; cancelling previous load');
+                    console.warn(
+                        '[VM Manager] New project load requested while previous load is still in progress; ' +
+                        'cancelling previous load'
+                    );
                 }
                 this.props.vm.quit();
             }

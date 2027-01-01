@@ -1,7 +1,7 @@
 import {setRestore} from "../../../reducers/restore-deletion";
 
-export default async function ({addon, console}) {
-    const {tab, msg} = addon;
+export default async function ({addon, msg}) {
+    const {tab} = addon;
     const vm = tab.traps.vm;
 
     const CONTAINER_SELECTOR = "[class*='sprite-selector_sprite-selector']";

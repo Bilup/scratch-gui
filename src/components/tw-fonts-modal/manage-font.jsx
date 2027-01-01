@@ -7,6 +7,7 @@ import {Check, Download, Trash2} from 'lucide-react';
 import {formatBytes} from '../../lib/utils/bytes';
 import downloadBlob from '../../lib/utils/download-blob';
 import styles from './fonts-modal.css';
+import {deleteCachedFont} from '../../lib/themes/custom-font-cache';
 
 const messages = defineMessages({
     delete: {
@@ -62,6 +63,12 @@ class ManageFont extends React.Component {
         }));
         if (allowed) {
             this.props.fontManager.deleteFont(this.props.index);
+            if (!this.props.system) {
+                // Drop the uploaded copy from the persistent cache too.
+                deleteCachedFont(this.props.name).catch(error => {
+                    console.warn('[Fonts] Failed to remove cached font:', error);
+                });
+            }
         }
     }
 
