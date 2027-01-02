@@ -1,0 +1,1 @@
+(window.webpackJsonpGUI=window.webpackJsonpGUI||[]).push([[95],{2018:function(s,n,c){"use strict";c.r(n),c.d(n,"resources",(function(){return e}));var o=c(575),w=c.n(o),r=c(576),a=c.n(r);const e={"macos.css":w.a,"windows10.css":a.a}}}]);
