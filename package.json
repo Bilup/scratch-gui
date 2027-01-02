@@ -12,7 +12,7 @@
   "main": "./dist/scratch-gui.js",
   "scripts": {
     "postinstall": "patch-package || echo 'skipping patch-package (not installed)' && node scripts/normalize-node-modules-case.mjs",
-    "build": "npm run prepublish && npm run clean && cross-env NODE_ENV=production webpack --colors --bail",
+    "build": "npm run prepublish && npm run clean && cross-env NODE_ENV=production DISABLE_V8_COMPILE_CACHE=1 webpack --colors --bail",
     "clean": "rimraf ./build && mkdirp build && rimraf ./dist && mkdirp dist",
     "setup": "npm install",
     "reinstall": "rm -rf node_modules package-lock.json && npm i && npm run link",
@@ -20,7 +20,7 @@
     "prepublish": "node scripts/prepublish.mjs",
     "i18n:push": "tx-push-src scratch-editor interface translations/en.json",
     "i18n:src": "rimraf ./translations/messages/src && babel src > tmp.js && rimraf tmp.js && build-i18n-src ./translations/messages/src ./translations/",
-    "start": "webpack-dev-server",
+    "start": "cross-env DISABLE_V8_COMPILE_CACHE=1 webpack-dev-server",
     "lint": "eslint .",
     "test": "npm run test:lint && npm run test:unit && npm run build && npm run test:integration",
     "test:integration": "jest --maxWorkers=4 test[\\\\/]integration",
@@ -28,7 +28,7 @@
     "test:collab": "jest --config jest.collab.config.js",
     "test:unit": "jest test[\\\\/]unit[\\\\/]addons",
     "test:smoke": "jest --runInBand test[\\\\/]smoke",
-    "watch": "webpack --colors --watch",
+    "watch": "cross-env DISABLE_V8_COMPILE_CACHE=1 webpack --colors --watch",
     "link": "npm link scratch-vm scratch-blocks scratch-render scratch-paint"
   },
   "config": {
