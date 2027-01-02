@@ -211,6 +211,8 @@ const localMessages = {
         'mw.settingsModal.accentMenuBarHelp': 'When this is off, the menu bar uses the plain color of the light or dark theme.',
         'mw.settingsModal.disableCloudVariables': 'Disable Cloud Variables',
         'mw.settingsModal.disableCloudVariablesHelp': 'Disables cloud variables by default. Projects keep their cloud variables, but they will not connect until this setting is turned off.',
+        'mw.settingsModal.enableStageResizeHelp': 'Enables the stage resize feature, allowing you to drag ' +
+            'to resize the stage panel.',
         'mw.settingsModal.warpBreaker': 'Warp Timeout Breaker',
         'mw.settingsModal.warpBreakerHelp': 'Force-yields a thread when a single execution step runs longer than this many milliseconds, so one stuck script cannot freeze the editor for too long. Warp-mode scripts benefit most. The thread resumes on the next frame instead of being killed. Set to 0 to disable. This is a safety net on top of the built-in Warp Timer; it checks at step boundaries and cannot interrupt a single block that never returns.',
         'mw.settingsModal.scratchHatBlocks': 'Cat Hat Blocks',
@@ -769,6 +771,7 @@ const localMessages = {
         'mw.settingsModal.accentMenuBarHelp': '关闭时，菜单栏使用浅色或深色主题的纯色。',
         'mw.settingsModal.disableCloudVariables': '禁用云变量',
         'mw.settingsModal.disableCloudVariablesHelp': '默认禁用云变量。作品会保留云变量，但在关闭此设置前不会连接。',
+        'mw.settingsModal.enableStageResizeHelp': '启用舞台调整大小功能，允许您拖动调整舞台面板的大小。',
         'mw.settingsModal.warpBreaker': 'Warp 超时熔断',
         'mw.settingsModal.warpBreakerHelp': '当线程的单次执行步骤超过设定的毫秒数时，强制让出一次，避免一个卡住的脚本长时间冻结编辑器（warp 加速模式最容易触发）。线程会在下一帧继续运行，不会被终止。设为 0 可关闭。这是内置「循环计时器」之外的安全网：它在步骤边界检查，无法中断单个永不返回的积木。',
         'mw.settingsModal.scratchHatBlocks': '猫积木',

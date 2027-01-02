@@ -178,7 +178,8 @@ onBanned(message => {
 
 if (typeof window !== 'undefined') {
     window.addEventListener('storage', event => {
-        if (event.key !== ROTUR_TOKEN_KEY && event.key !== MIST_SESSION_KEY) {
+        // event.key 为 null 表示 localStorage.clear()
+        if (event.key !== null && event.key !== ROTUR_TOKEN_KEY && event.key !== MIST_SESSION_KEY) {
             return;
         }
         const token = readRoturToken();

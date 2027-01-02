@@ -453,7 +453,7 @@ const settingDefinitions = {
             id: 'mw.settingsModal.enableStageResize'
         },
         help: {
-            defaultMessage: 'Enables the stage resize feature, allowing you to drag to resize the stage panel.(Refreshing required)',
+            defaultMessage: 'Enables the stage resize feature, allowing you to drag to resize the stage panel.',
             description: 'Enable Stage Resize setting help',
             id: 'mw.settingsModal.enableStageResizeHelp'
         }

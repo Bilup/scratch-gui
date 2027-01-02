@@ -65,7 +65,11 @@ import {initialize as initializeShortcuts, updateShortcuts} from
     '../lib/shortcuts/event-router.js';
 import startFractchLiveReload from '../lib/fractch-live';
 import smartSave from '../lib/mw/smart-save.js';
-import {getItem as getStorageItem} from '../lib/utils/safe-storage.js';
+import {
+    STAGE_RESIZE_STORAGE_KEY,
+    STAGE_RESIZE_CHANGE_EVENT,
+    getEnableStageResize
+} from '../lib/utils/stage-resize-setting.js';
 import {closeAllContextMenus, installGlobalContextMenuCloser} from '../lib/utils/close-context-menus.js';
 
 const {RequestMetadata, setMetadata, unsetMetadata} = storage.scratchFetch;
@@ -87,7 +91,7 @@ class GUI extends React.Component {
         super(props);
         setIsScratchDesktop(this.props.isScratchDesktop);
         this.state = {
-            enableStageResize: getStorageItem('mw:enable-stage-resize', 'true') !== 'false'
+            enableStageResize: getEnableStageResize()
         };
         this.handleStorageChange = this.handleStorageChange.bind(this);
     }
@@ -142,8 +146,9 @@ class GUI extends React.Component {
             }
         );
 
-        // 监听localStorage变化
+        // 监听localStorage变化（跨文档）与本页设置修改（同文档自定义事件）
         window.addEventListener('storage', this.handleStorageChange);
+        window.addEventListener(STAGE_RESIZE_CHANGE_EVENT, this.handleStorageChange);
 
         // 点外部 / 右键别处 / Esc 统一关闭全站右键菜单
         this.disposeGlobalContextMenuCloser = installGlobalContextMenuCloser();
@@ -153,6 +158,7 @@ class GUI extends React.Component {
 
     componentWillUnmount () {
         window.removeEventListener('storage', this.handleStorageChange);
+        window.removeEventListener(STAGE_RESIZE_CHANGE_EVENT, this.handleStorageChange);
         if (this.disposeGlobalContextMenuCloser) {
             this.disposeGlobalContextMenuCloser();
             this.disposeGlobalContextMenuCloser = null;
@@ -163,11 +169,15 @@ class GUI extends React.Component {
         }
     }
 
-    handleStorageChange () {
+    handleStorageChange (e) {
+        // 其他插件/设置页写入 localStorage 时也会向本页派发 storage 事件，
+        // 只有缩放开关本身的变化才更新状态，避免被无关 key 改回默认值。
+        if (e && e.type === 'storage' && e.key !== null && e.key !== STAGE_RESIZE_STORAGE_KEY) {
+            return;
+        }
         try {
-            const newValue = getStorageItem('mw:enable-stage-resize', 'false') === 'true';
-            this.setState({enableStageResize: newValue});
-        } catch (e) {
+            this.setState({enableStageResize: getEnableStageResize()});
+        } catch (err) {
             // ignore
         }
     }
