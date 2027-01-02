@@ -1,5 +1,6 @@
 import PropTypes from 'prop-types';
 import {getItem as getStorageItem} from '../lib/utils/safe-storage.js';
+import {getEnableStageResize, setEnableStageResize} from '../lib/utils/stage-resize-setting.js';
 import React from 'react';
 import {defineMessages, injectIntl, intlShape} from 'react-intl';
 import bindAll from 'lodash.bindall';
@@ -78,7 +79,7 @@ class UsernameModal extends React.Component {
             showFPSCounter: safeGetItem('mw:show-fps-counter') === 'true',
             viewCompiledMode: safeGetItem('mw:view-compiled-mode') === 'true',
             storeThemeInProject: safeGetItem('mw:store-theme-in-project') === 'true',
-            enableStageResize: safeGetItem('mw:enable-stage-resize') !== 'false',
+            enableStageResize: getEnableStageResize(),
             windowAnimation: safeGetItem('mw:window-animation') !== 'false',
             scriptLazyLoading: LazyScratchBlocks.isScriptLazyLoadingEnabled(),
             hideOperatorArrows: getHideOperatorArrows(),
@@ -311,11 +312,7 @@ class UsernameModal extends React.Component {
 
     handleEnableStageResizeChange (e) {
         this.setState({enableStageResize: e.target.checked});
-        try {
-            localStorage.setItem('mw:enable-stage-resize', e.target.checked);
-        } catch (err) {
-            // ignore
-        }
+        setEnableStageResize(e.target.checked);
     }
 
     handleCloudVariableServerChange (value) {

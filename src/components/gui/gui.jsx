@@ -1,5 +1,10 @@
 import classNames from 'classnames';
 import {getItem as getStorageItem} from '../../lib/utils/safe-storage.js';
+import {
+    STAGE_RESIZE_STORAGE_KEY,
+    STAGE_RESIZE_CHANGE_EVENT,
+    getEnableStageResize
+} from '../../lib/utils/stage-resize-setting.js';
 import omit from 'lodash.omit';
 import PropTypes from 'prop-types';
 import React, {useCallback, useEffect, useLayoutEffect, useRef, useState, useMemo} from 'react';
@@ -256,8 +261,14 @@ const GUIComponent = props => {
 
     useEffect(() => {
         const handleStorageChange = (e) => {
-            if (e.key === 'mw:window-animation') {
-                setWindowAnimation(e.newValue !== 'false');
+            // localStorage.clear() 时 key 为 null，此时也要回到默认值（开启）。
+            if (e.key !== null && e.key !== 'mw:window-animation') {
+                return;
+            }
+            try {
+                setWindowAnimation(getStorageItem('mw:window-animation') !== 'false');
+            } catch (err) {
+                setWindowAnimation(true);
             }
         };
         const handleAnimationToggle = (e) => {
@@ -285,7 +296,7 @@ const GUIComponent = props => {
             return props.enableStageResize;
         }
         try {
-            return getStorageItem('mw:enable-stage-resize') !== 'false';
+            return getEnableStageResize();
         } catch (e) {
             return true;
         }
@@ -299,19 +310,26 @@ const GUIComponent = props => {
     }, [props.enableStageResize]);
 
     useEffect(() => {
-        const handleStorageChange = () => {
+        const handleStorageChange = e => {
+            if (e && e.type === 'storage' && e.key !== null && e.key !== STAGE_RESIZE_STORAGE_KEY) {
+                return;
+            }
             try {
-                const newValue = getStorageItem('mw:enable-stage-resize') === 'true';
+                const newValue = getEnableStageResize();
                 // 只有当props没有提供值时才从localStorage更新
                 if (props.enableStageResize === undefined) {
                     setEnableStageResize(newValue);
                 }
-            } catch (e) {
+            } catch (err) {
                 // ignore
             }
         };
         window.addEventListener('storage', handleStorageChange);
-        return () => window.removeEventListener('storage', handleStorageChange);
+        window.addEventListener(STAGE_RESIZE_CHANGE_EVENT, handleStorageChange);
+        return () => {
+            window.removeEventListener('storage', handleStorageChange);
+            window.removeEventListener(STAGE_RESIZE_CHANGE_EVENT, handleStorageChange);
+        };
     }, [props.enableStageResize]);
 
     const editorWrapperRef = useRef(null);

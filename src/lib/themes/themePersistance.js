@@ -266,7 +266,8 @@ const applyTheme = theme => {
 
 if (typeof window !== 'undefined') {
     window.addEventListener('storage', event => {
-        if (event.key === STORAGE_KEY) applyThemeVisuals(detectTheme());
+        // event.key 为 null 表示 localStorage.clear()
+        if (event.key === STORAGE_KEY || event.key === null) applyThemeVisuals(detectTheme());
     });
 }
 
